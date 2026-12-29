@@ -1,0 +1,51 @@
+name: Build IronPulse Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build Debug APK (with Health Connect)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install Capacitor & Health Connect Plugin
+        run: npm install
+
+      - name: Package Web Assets & Configure Android Project
+        run: |
+          npm run build:web
+          npx cap add android
+          node scripts/patch-android-health.js
+          npx cap sync android
+
+      - name: Build Android APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Copy & Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk IronPulse-Android.apk
+
+      - name: Upload IronPulse-Android.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronPulse-Android-APK
+          path: IronPulse-Android.apk
