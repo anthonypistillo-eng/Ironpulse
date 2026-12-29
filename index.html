@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#fc4c02" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>IronPulse — Fitness &amp; Competition Tracker</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Mobile Top Header -->
+  <header class="mobile-topbar">
+    <div class="brand">
+      <img src="./icon.svg" alt="IronPulse" class="brand-logo" />
+      <div>
+        <div class="brand-title">IronPulse</div>
+        <div class="brand-sub">Fitness Club</div>
+      </div>
+    </div>
+    <div class="flex-row" style="gap:7px;">
+      <button type="button" class="mobile-user-pill" id="mobileUserPill" aria-label="Switch user">
+        <span class="avatar avatar-sm" id="mobileUserAvatar" style="background:#fc4c02;">U</span>
+        <span id="mobileUserName">You</span>
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm" id="mobileThemeToggle" aria-label="Toggle theme">Dark</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar" aria-label="Main navigation">
+      <div class="brand">
+        <img src="./icon.svg" alt="IronPulse" class="brand-logo" />
+        <div>
+          <div class="brand-title">IronPulse</div>
+          <div class="brand-sub">Fitness &amp; Club</div>
+        </div>
+      </div>
+
+      <!-- Active User Switcher -->
+      <button type="button" class="user-switcher-btn" id="desktopUserSwitcher" title="Switch or add member">
+        <span class="avatar" id="sidebarUserAvatar" style="background:#fc4c02;">U</span>
+        <div class="user-switcher-info">
+          <div class="user-switcher-name" id="sidebarUserName">You</div>
+          <div class="user-switcher-sub" id="sidebarUserCount">1 member • Switch / Add</div>
+        </div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+
+      <nav class="nav-list">
+        <button type="button" class="nav-btn active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>Summary</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="compete">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+          <span>Compete</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="workout">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5h11"/><path d="M6.5 17.5h11"/><path d="M3 10v4"/><path d="M21 10v4"/><path d="M6 7v10"/><path d="M18 7v10"/><path d="M6 12h12"/></svg>
+          <span>Log Workout</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="stats">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span>Body &amp; Vitals</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="program">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Program &amp; Gear</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          <span>History &amp; Sync</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-goal-mini" id="sidebarGoalMini">
+          <strong>Weight Loss</strong>
+          <span class="text-muted">Set goal target</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="desktopThemeToggle">Switch to Dark Theme</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-area">
+      <!-- ==================== VIEW: SUMMARY / DASHBOARD ==================== -->
+      <section id="view-dashboard" class="view active">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title" id="dashGreeting">Today's Summary</h1>
+            <p class="page-subtitle" id="dashSubtitle">Track your activity rings, health stats, and club competition.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-secondary" id="dashDemoBtn">Load Club Demo</button>
+            <button type="button" class="btn btn-secondary" data-jump="stats">+ Log Stats</button>
+            <button type="button" class="btn btn-primary" data-jump="workout">+ Record Workout</button>
+          </div>
+        </div>
+
+        <!-- Hero Row: Apple Fitness Rings + Mini Club Leaderboard -->
+        <div class="grid grid-2-1 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Activity Rings</h2>
+                <div class="card-meta">Weekly workouts, active minutes &amp; today's steps</div>
+              </div>
+              <span class="badge badge-accent num" id="dashStreakBadge">0 day streak</span>
+            </div>
+            <div class="rings-hero">
+              <div id="dashRingsChart"></div>
+              <div class="ring-legend-list">
+                <div class="ring-stat-row">
+                  <div class="flex-row" style="gap:9px;">
+                    <span class="ring-dot" style="background:#fa114f;"></span>
+                    <div>
+                      <div class="ring-label">Workouts (7d)</div>
+                      <div class="ring-val num" id="ringWorkoutsVal">0 / 4</div>
+                    </div>
+                  </div>
+                  <span class="badge badge-danger num" id="ringWorkoutsPct">0%</span>
+                </div>
+                <div class="ring-stat-row">
+                  <div class="flex-row" style="gap:9px;">
+                    <span class="ring-dot" style="background:#22c55e;"></span>
+                    <div>
+                      <div class="ring-label">Active Minutes (7d)</div>
+                      <div class="ring-val num" id="ringMinutesVal">0 / 180 min</div>
+                    </div>
+                  </div>
+                  <span class="badge badge-good num" id="ringMinutesPct">0%</span>
+                </div>
+                <div class="ring-stat-row">
+                  <div class="flex-row" style="gap:9px;">
+                    <span class="ring-dot" style="background:#0ea5e9;"></span>
+                    <div>
+                      <div class="ring-label">Daily Steps</div>
+                      <div class="ring-val num" id="ringStepsVal">0 / 10,000</div>
+                    </div>
+                  </div>
+                  <span class="badge badge-info num" id="ringStepsPct">0%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Club Leaderboard Mini Card -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Club Standings</h2>
+                <div class="card-meta">7-day workouts &amp; steps</div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-jump="compete">Full Board →</button>
+            </div>
+            <div id="dashMiniLeaderboard"></div>
+            <button type="button" class="btn btn-secondary btn-sm mt-12" style="width:100%;" id="dashAddMemberBtn">+ Add Friend / Family Member</button>
+          </div>
+        </div>
+
+        <!-- KPI Row -->
+        <div class="grid grid-4">
+          <div class="card kpi-card">
+            <div class="kpi-label">Current Weight</div>
+            <div class="kpi-value num" id="kpiWeight">—</div>
+            <div class="kpi-sub" id="kpiWeightSub">Set your weight in Stats or Program</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">BMI</div>
+            <div class="kpi-value num" id="kpiBMI">—</div>
+            <div class="kpi-sub" id="kpiBMISub">Auto-calculated or manual</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Blood Pressure</div>
+            <div class="kpi-value num" id="kpiBP">—</div>
+            <div class="kpi-sub" id="kpiBPSub">Optional daily reading</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Resting Heart Rate</div>
+            <div class="kpi-value num" id="kpiRhr">—</div>
+            <div class="kpi-sub" id="kpiRhrSub">Optional — log in Stats</div>
+          </div>
+        </div>
+
+        <!-- Goal Progress Banner -->
+        <div class="card mt-16">
+          <div class="flex-between mb-12">
+            <div>
+              <h2 class="card-title" id="dashGoalTitle">Goal Progress</h2>
+              <div class="text-sm text-muted" id="dashGoalPace">Configure your current weight, goal weight, and timeframe in Program &amp; Gear.</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-jump="program">Adjust Goal</button>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="dashGoalBar" style="width: 0%"></div>
+          </div>
+          <div class="flex-between mt-12 text-xs text-muted num">
+            <span id="dashStartLabel">Start: —</span>
+            <span id="dashPctLabel">0%</span>
+            <span id="dashTargetLabel">Goal: —</span>
+          </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="grid grid-2-1 mt-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Weight Trajectory</h2>
+                <div class="card-meta">Logged weigh-ins vs. your target weight</div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-jump="stats">Add Entry</button>
+            </div>
+            <div class="chart-box" id="dashWeightChart"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Weekly Active Minutes</h2>
+                <div class="card-meta">Logged workouts over the last 7 days</div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-jump="history">History</button>
+            </div>
+            <div class="chart-box" id="dashActivityChart"></div>
+          </div>
+        </div>
+
+        <!-- Next Planned Workout Card -->
+        <div class="card mt-16" id="dashNextWorkoutCard">
+          <div class="flex-between">
+            <div>
+              <span class="badge badge-accent">Up Next in Your Plan</span>
+              <h2 class="card-title mt-12" id="dashNextTitle">—</h2>
+              <div class="text-sm text-muted" id="dashNextMeta">—</div>
+            </div>
+            <button type="button" class="btn btn-primary" id="dashStartNextBtn">Start This Workout</button>
+          </div>
+          <div class="workout-ex-chips" id="dashNextChips"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: COMPETE / LEADERBOARD ==================== -->
+      <section id="view-compete" class="view">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Competition &amp; Club</h1>
+            <p class="page-subtitle">Compare daily steps, workouts completed, active minutes, and streaks across everyone.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-secondary" id="competeDemoBtn">Load 3-Member Demo</button>
+            <button type="button" class="btn btn-primary" id="competeAddMemberBtn">+ Add Member</button>
+          </div>
+        </div>
+
+        <!-- Filter Controls -->
+        <div class="card mb-16">
+          <div class="flex-between">
+            <div>
+              <div class="text-xs text-muted mb-12" style="margin-bottom:6px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em;">Rank By Metric</div>
+              <div class="segmented" id="lbMetricTabs">
+                <button type="button" class="seg-btn active" data-lb-metric="steps">Daily Steps</button>
+                <button type="button" class="seg-btn" data-lb-metric="workouts">Workouts</button>
+                <button type="button" class="seg-btn" data-lb-metric="minutes">Active Mins</button>
+                <button type="button" class="seg-btn" data-lb-metric="streak">Streak</button>
+              </div>
+            </div>
+            <div>
+              <div class="text-xs text-muted mb-12" style="margin-bottom:6px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em;">Timeframe</div>
+              <div class="segmented" id="lbWindowTabs">
+                <button type="button" class="seg-btn" data-lb-window="1">Today</button>
+                <button type="button" class="seg-btn active" data-lb-window="7">7 Days</button>
+                <button type="button" class="seg-btn" data-lb-window="30">30 Days</button>
+                <button type="button" class="seg-btn" data-lb-window="0">All-Time</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-2-1">
+          <!-- Leaderboard List -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="lbTitle">Leaderboard — Daily Steps (7-Day Avg)</h2>
+                <div class="card-meta">Click any member to inspect their full stats &amp; recent workouts</div>
+              </div>
+              <span class="badge badge-info" id="lbMemberCount">1 member</span>
+            </div>
+            <div id="leaderboardContainer"></div>
+          </div>
+
+          <!-- Strava-Style Shared Club Activity Feed -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Club Activity Feed</h2>
+                <div class="card-meta">Recent workouts logged by everyone</div>
+              </div>
+            </div>
+            <div id="clubFeedContainer"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: LOG WORKOUT ==================== -->
+      <section id="view-workout" class="view">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Record Workout</h1>
+            <p class="page-subtitle">Time your session, log sets/reps or cardio rounds, and post to your club feed.</p>
+          </div>
+          <div class="header-actions">
+            <select id="loadProgramDaySelect" class="btn btn-secondary" aria-label="Load planned workout day">
+              <option value="">Load from Program Day...</option>
+            </select>
+            <button type="button" class="btn btn-primary" id="saveWorkoutBtn">Save Workout</button>
+          </div>
+        </div>
+
+        <!-- Live Session & Rest Timer -->
+        <div class="timer-bar">
+          <div>
+            <div class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;">Session Timer</div>
+            <div class="timer-display num" id="workoutTimerDisplay">00:00:00</div>
+          </div>
+          <div class="flex-row">
+            <button type="button" class="btn btn-primary btn-sm" id="timerStartPauseBtn">Start Timer</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="timerResetBtn">Reset</button>
+            <span class="rest-pill num" id="restTimerPill">Rest: Ready</span>
+            <button type="button" class="btn btn-secondary btn-sm rest-trigger" data-seconds="60">60s</button>
+            <button type="button" class="btn btn-secondary btn-sm rest-trigger" data-seconds="90">90s</button>
+            <button type="button" class="btn btn-secondary btn-sm rest-trigger" data-seconds="120">120s</button>
+          </div>
+        </div>
+
+        <!-- Session Details Form -->
+        <div class="card mb-16">
+          <div class="form-grid">
+            <div class="field">
+              <label for="wkDate">Date</label>
+              <input type="date" id="wkDate" />
+            </div>
+            <div class="field">
+              <label for="wkTitle">Workout Name</label>
+              <input type="text" id="wkTitle" placeholder="e.g., Upper Body + Heavy Bag" />
+            </div>
+            <div class="field">
+              <label for="wkDuration">Duration (minutes)</label>
+              <input type="number" id="wkDuration" min="1" max="360" placeholder="45" />
+            </div>
+            <div class="field">
+              <label for="wkRpe">Effort / RPE (1–10)</label>
+              <input type="number" id="wkRpe" min="1" max="10" value="7" />
+            </div>
+            <div class="field">
+              <label for="wkCalories">Est. Calories (optional)</label>
+              <input type="number" id="wkCalories" min="0" max="3000" placeholder="e.g., 420" />
+            </div>
+            <div class="field">
+              <label for="wkAvgHr">Avg HR bpm (optional)</label>
+              <input type="number" id="wkAvgHr" min="45" max="220" placeholder="e.g., 138" />
+            </div>
+            <div class="field">
+              <label for="wkMaxHr">Max HR bpm (optional)</label>
+              <input type="number" id="wkMaxHr" min="55" max="230" placeholder="e.g., 168" />
+            </div>
+          </div>
+          <div class="field mt-12">
+            <label for="wkNotes">Workout Notes</label>
+            <textarea id="wkNotes" placeholder="How did energy feel? Any PRs, treadmill speed/incline, or adjustments?"></textarea>
+          </div>
+        </div>
+
+        <!-- Add Exercise Controls -->
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Exercises Performed</h2>
+              <div class="card-meta" id="wkSummaryMeta">0 exercises • 0 sets completed</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="clearWorkoutDraftBtn">Clear Exercises</button>
+          </div>
+
+          <div class="form-grid mb-16">
+            <div class="field">
+              <label for="exercisePicker">Add from Home Gym Library</label>
+              <select id="exercisePicker"></select>
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-secondary" id="addLibraryExBtn">+ Add Selected Exercise</button>
+            </div>
+            <div class="field">
+              <label for="customExName">Or Add Custom Exercise</label>
+              <input type="text" id="customExName" placeholder="e.g., Farmer Carry, Jump Rope" />
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-secondary" id="addCustomExBtn">+ Add Custom</button>
+            </div>
+          </div>
+
+          <div id="activeExercisesContainer"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: BODY & VITALS STATS ==================== -->
+      <section id="view-stats" class="view">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Body, Steps &amp; Vitals</h1>
+            <p class="page-subtitle">Log weight, daily steps, blood pressure, heart rate zones, or import Samsung / Google Health exports.</p>
+          </div>
+        </div>
+
+        <!-- Quick Today's Steps Bar -->
+        <div class="quick-step-bar mb-16">
+          <div style="flex:1; min-width:180px;">
+            <div class="text-xs" style="font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:var(--ring-step);">Today's Steps</div>
+            <div class="num" style="font-size:1.15rem; font-weight:800;" id="quickStepsStatus">0 / 10,000 steps</div>
+          </div>
+          <div class="flex-row" style="gap:7px;">
+            <input type="number" id="quickStepsInput" min="0" max="150000" placeholder="Set total..." style="width:120px; min-height:36px; padding:6px 10px; border-radius:9px; border:1px solid var(--border-strong); background:var(--bg-card);" />
+            <button type="button" class="btn btn-primary btn-sm" id="quickStepsSaveBtn">Save</button>
+            <button type="button" class="btn btn-secondary btn-sm quick-step-add" data-add-steps="1000">+1k</button>
+            <button type="button" class="btn btn-secondary btn-sm quick-step-add" data-add-steps="2500">+2.5k</button>
+          </div>
+        </div>
+
+        <!-- Samsung Health & Google Health Connect Export Importer -->
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Import from Samsung Health or Google Health</h2>
+              <div class="card-meta">Bulk-sync Steps, Heart Rate, Weight &amp; Blood Pressure from CSV or Health Connect JSON exports</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="testSamsungImportBtn">Try Sample Samsung Export</button>
+          </div>
+
+          <label class="import-dropzone" id="healthImportDropzone" style="display:block;">
+            <div style="font-weight:700; font-size:0.95rem;">Drop Samsung Health `.csv` or Google Health `.csv` / `.json` files here — or click to browse</div>
+            <div class="text-xs text-muted mt-12" style="margin-top:6px;">
+              <strong>Samsung Health:</strong> Settings → Download personal data → pick <code>step_daily_trend</code>, <code>heart_rate</code>, or <code>weight</code> CSVs (multi-select supported).<br/>
+              <strong>Google Fit / Health Connect:</strong> Drop Google Takeout <code>Daily activity metrics.csv</code> or Health Connect JSON export.
+            </div>
+            <input type="file" id="healthImportInput" accept=".csv,.json,text/csv,application/json" multiple style="display:none;" />
+          </label>
+
+          <div id="healthImportPreview" class="mt-12" style="display:none;">
+            <div class="pace-banner good flex-between">
+              <div id="healthImportPreviewText" class="text-sm"></div>
+              <div class="flex-row">
+                <button type="button" class="btn btn-ghost btn-sm" id="cancelHealthImportBtn">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="confirmHealthImportBtn">Merge into Active Profile</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Steps & Heart Rate Charts -->
+        <div class="grid grid-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Daily Steps (7 Days)</h2>
+                <div class="card-meta">Green bars hit your daily step target</div>
+              </div>
+              <span class="badge badge-info num" id="statsStepsAvgBadge">Avg: 0</span>
+            </div>
+            <div class="chart-box" id="statsStepsChart"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Heart Rate Trend</h2>
+                <div class="chart-legend">
+                  <span><i class="legend-dot" style="background:#fa114f"></i>Resting HR</span>
+                  <span><i class="legend-dot" style="background:#fc4c02"></i>Daily Avg HR</span>
+                </div>
+              </div>
+            </div>
+            <div class="chart-box" id="statsHRChart"></div>
+          </div>
+        </div>
+
+        <!-- Personalized Heart Rate Training Zones -->
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Your Heart Rate Training Zones</h2>
+              <div class="card-meta" id="hrZonesMeta">Calculated from your age &amp; resting heart rate</div>
+            </div>
+            <span class="badge badge-accent num" id="hrMaxBadge">Est. Max: 185 bpm</span>
+          </div>
+          <div class="hr-zones-grid" id="hrZonesGrid"></div>
+        </div>
+
+        <div class="card mb-16">
+          <div class="card-header">
+            <h2 class="card-title">New Health Check-In</h2>
+            <span class="badge badge-info" id="statsAutoBmiHint">BMI auto-calculates from height + weight</span>
+          </div>
+
+          <form id="statsForm">
+            <div class="form-grid">
+              <div class="field">
+                <label for="stDate">Date</label>
+                <input type="date" id="stDate" required />
+              </div>
+              <div class="field">
+                <label for="stWeight" id="stWeightLabel">Weight (lbs)</label>
+                <input type="number" step="0.1" id="stWeight" placeholder="e.g., 205.4" />
+              </div>
+              <div class="field">
+                <label for="stSteps">Daily Steps (optional)</label>
+                <input type="number" id="stSteps" min="0" max="150000" placeholder="e.g., 9500" />
+                <span class="field-hint">Counts toward the Steps Leaderboard</span>
+              </div>
+              <div class="field">
+                <label>Blood Pressure (optional)</label>
+                <div class="bp-pair">
+                  <input type="number" id="stSys" min="60" max="250" placeholder="Sys (120)" aria-label="Systolic blood pressure" />
+                  <span class="bp-slash">/</span>
+                  <input type="number" id="stDia" min="35" max="160" placeholder="Dia (80)" aria-label="Diastolic blood pressure" />
+                </div>
+                <span class="field-hint">Leave blank if not measured today</span>
+              </div>
+              <div class="field">
+                <label for="stBmi">BMI (optional override)</label>
+                <input type="number" step="0.1" id="stBmi" placeholder="Auto from height" />
+                <span class="field-hint">Auto-fills if left blank</span>
+              </div>
+              <div class="field">
+                <label for="stRhr">Resting Heart Rate (bpm)</label>
+                <input type="number" id="stRhr" min="30" max="180" placeholder="e.g., 68" />
+              </div>
+              <div class="field">
+                <label for="stBodyFat">Body Fat % (optional)</label>
+                <input type="number" step="0.1" id="stBodyFat" min="3" max="65" placeholder="e.g., 22.5" />
+              </div>
+              <div class="field">
+                <label for="stWaist">Waist (in / cm)</label>
+                <input type="number" step="0.1" id="stWaist" placeholder="e.g., 37.5" />
+              </div>
+              <div class="field">
+                <label for="stSleep">Sleep (hours)</label>
+                <input type="number" step="0.5" id="stSleep" min="0" max="24" placeholder="e.g., 7.5" />
+              </div>
+              <div class="field">
+                <label for="stWater">Water Intake (oz)</label>
+                <input type="number" id="stWater" min="0" max="300" placeholder="e.g., 80" />
+              </div>
+              <div class="field">
+                <label for="stEnergy">Energy / Mood (1–5)</label>
+                <select id="stEnergy">
+                  <option value="">Not set</option>
+                  <option value="5">5 — Great / High Energy</option>
+                  <option value="4">4 — Good</option>
+                  <option value="3">3 — Normal</option>
+                  <option value="2">2 — Low / Fatigued</option>
+                  <option value="1">1 — Exhausted / Sore</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field mt-12">
+              <label for="stNotes">Notes</label>
+              <input type="text" id="stNotes" placeholder="Morning fasted weigh-in, post-walk steps, etc." />
+            </div>
+
+            <div class="mt-16 flex-row">
+              <button type="submit" class="btn btn-primary">Save Health Entry</button>
+              <span class="text-xs text-muted">Only enter the metrics you tracked today — all optional fields can stay blank.</span>
+            </div>
+          </form>
+        </div>
+
+        <!-- Trends -->
+        <div class="grid grid-2 mb-16">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Weight Trend</h2>
+              <span class="card-meta">With goal line</span>
+            </div>
+            <div class="chart-box" id="statsWeightChart"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Blood Pressure Trend</h2>
+              <div class="chart-legend">
+                <span><i class="legend-dot" style="background:#fa114f"></i>Systolic</span>
+                <span><i class="legend-dot" style="background:#0ea5e9"></i>Diastolic</span>
+              </div>
+            </div>
+            <div class="chart-box" id="statsBPChart"></div>
+          </div>
+        </div>
+
+        <!-- History Table -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Logged Measurements</h2>
+            <span class="card-meta" id="statsCountLabel">0 entries</span>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Weight</th>
+                  <th>Steps</th>
+                  <th>BMI</th>
+                  <th>Blood Pressure</th>
+                  <th>RHR / BF%</th>
+                  <th>Notes</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="statsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: PROGRAM & EQUIPMENT ==================== -->
+      <section id="view-program" class="view">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Program &amp; Home Gym</h1>
+            <p class="page-subtitle">Personalize your goal weight, timeframe, and shared home-gym gear to build your weekly plan.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-primary" id="generateProgramBtn">Generate / Refresh Program</button>
+          </div>
+        </div>
+
+        <!-- Goal & Timeline Builder -->
+        <div class="card mb-16">
+          <div class="card-header">
+            <h2 class="card-title">1. Your Fitness Goal &amp; Timeline</h2>
+            <span class="badge badge-accent" id="goalBadgePreview">Weight Loss</span>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="pgGoal">Primary Objective</label>
+              <select id="pgGoal">
+                <option value="weight_loss">Weight Loss &amp; Fat Burn</option>
+                <option value="bulk_up">Bulk Up / Build Muscle</option>
+                <option value="strength">Build Raw Strength</option>
+                <option value="endurance">Build Endurance &amp; Stamina</option>
+                <option value="recomp">Body Recomposition</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pgCurrentWeight" id="pgCurWtLabel">Current Weight (lbs)</label>
+              <input type="number" step="0.1" id="pgCurrentWeight" placeholder="e.g., 210" />
+            </div>
+            <div class="field">
+              <label for="pgGoalWeight" id="pgGoalWtLabel">Goal Weight (lbs)</label>
+              <input type="number" step="0.1" id="pgGoalWeight" placeholder="e.g., 190" />
+            </div>
+            <div class="field">
+              <label for="pgWeeks">Timeframe (weeks)</label>
+              <input type="number" id="pgWeeks" min="2" max="104" value="12" />
+            </div>
+            <div class="field">
+              <label for="pgDays">Workouts / Week</label>
+              <select id="pgDays">
+                <option value="3">3 days / week</option>
+                <option value="4" selected>4 days / week</option>
+                <option value="5">5 days / week</option>
+                <option value="6">6 days / week</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pgDuration">Session Length</label>
+              <select id="pgDuration">
+                <option value="30">30 minutes</option>
+                <option value="45" selected>45 minutes</option>
+                <option value="60">60 minutes</option>
+                <option value="75">75 minutes</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pgExperience">Experience Level</label>
+              <select id="pgExperience">
+                <option value="beginner">Beginner</option>
+                <option value="intermediate" selected>Intermediate</option>
+                <option value="advanced">Advanced</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pace-banner neutral mt-16" id="pgPaceBanner">
+            Enter your current weight, goal weight, and timeframe to calculate weekly pace guidance.
+          </div>
+        </div>
+
+        <!-- Home Gym Equipment Selector -->
+        <div class="card mb-16">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">2. Shared Home Gym Equipment</h2>
+              <div class="card-meta">Pre-loaded with your gym — toggle anything on/off and refresh your plan.</div>
+            </div>
+            <span class="badge badge-info" id="eqCountBadge">9 active</span>
+          </div>
+          <div class="equipment-grid" id="equipmentGrid"></div>
+        </div>
+
+        <!-- Generated Program Output -->
+        <div class="card mb-16">
+          <div class="flex-between">
+            <div>
+              <h2 class="card-title" id="progHeaderTitle">Your Custom Weekly Program</h2>
+              <p class="text-sm text-muted" style="margin: 4px 0 0;" id="progHeaderDesc"></p>
+            </div>
+            <div class="flex-row">
+              <span class="badge badge-good" id="progRepBadge"></span>
+              <span class="badge badge-warn" id="progCardioBadge"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="program-days" id="programDaysContainer"></div>
+      </section>
+
+      <!-- ==================== VIEW: HISTORY & SETTINGS ==================== -->
+      <section id="view-history" class="view">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">History &amp; Profile</h1>
+            <p class="page-subtitle">Review past workouts, adjust your profile settings, and transfer backups across devices.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-2-1">
+          <div>
+            <div class="card mb-16">
+              <div class="card-header">
+                <h2 class="card-title">Completed Workouts</h2>
+                <input type="search" id="historySearch" placeholder="Filter by title or exercise..." style="max-width: 240px; min-height: 36px; padding: 6px 10px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 9px;" />
+              </div>
+              <div id="workoutHistoryList"></div>
+            </div>
+          </div>
+
+          <div>
+            <!-- Profile & Preferences -->
+            <div class="card mb-16">
+              <div class="card-header">
+                <h2 class="card-title">Active Member Profile</h2>
+              </div>
+              <form id="profileForm">
+                <div class="field mb-12">
+                  <label for="profName">Display Name</label>
+                  <input type="text" id="profName" placeholder="e.g., Alex" required />
+                </div>
+                <div class="form-grid mb-12">
+                  <div class="field">
+                    <label for="profFeet">Height (ft)</label>
+                    <input type="number" id="profFeet" min="3" max="8" value="5" />
+                  </div>
+                  <div class="field">
+                    <label for="profInches">Height (in)</label>
+                    <input type="number" id="profInches" min="0" max="11" value="10" />
+                  </div>
+                  <div class="field">
+                    <label for="profAge">Age (for HR Zones)</label>
+                    <input type="number" id="profAge" min="15" max="95" value="35" />
+                  </div>
+                </div>
+                <div class="form-grid mb-12">
+                  <div class="field">
+                    <label for="profUnit">Weight Unit</label>
+                    <select id="profUnit">
+                      <option value="lbs">Pounds (lbs)</option>
+                      <option value="kg">Kilograms (kg)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="profStepGoal">Daily Step Goal</label>
+                    <input type="number" id="profStepGoal" min="1000" max="50000" step="500" value="10000" />
+                  </div>
+                </div>
+                <label class="flex-row mb-12 text-sm" style="cursor:pointer;">
+                  <input type="checkbox" id="profShareWeight" checked style="width:18px; height:18px; accent-color:var(--accent);" />
+                  <span>Show exact weight on shared Club profile (progress % is always shared)</span>
+                </label>
+                <button type="submit" class="btn btn-primary" style="width: 100%;">Save Profile</button>
+              </form>
+            </div>
+
+            <!-- Desktop <-> Android Sync & Data Management -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Backup &amp; Multi-User Sync</h2>
+              </div>
+              <p class="text-sm text-muted" style="margin-top: 0;">
+                Export a `.json` backup containing all members, stats, and workouts to transfer between Desktop and Android—or merge another member's export!
+              </p>
+              <div class="flex-row mt-12" style="flex-direction: column; align-items: stretch;">
+                <button type="button" class="btn btn-secondary" id="exportDataBtn">Export All Club Data (.json)</button>
+                <label class="btn btn-secondary" style="cursor: pointer;">
+                  Import Backup (.json)
+                  <input type="file" id="importDataInput" accept="application/json" style="display: none;" />
+                </label>
+                <button type="button" class="btn btn-secondary" id="settingsDemoBtn">Load 3-Member Demo Data</button>
+                <button type="button" class="btn btn-danger" id="clearAllDataBtn">Reset All Data</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Android / Mobile Bottom Navigation -->
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="bottom-nav-btn active" data-view="dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-view="compete">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+      <span>Compete</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-view="workout">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5h11"/><path d="M6.5 17.5h11"/><path d="M6 7v10"/><path d="M18 7v10"/><path d="M6 12h12"/></svg>
+      <span>Workout</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-view="stats">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      <span>Stats</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-view="program">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>Plan</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-view="history">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l4 2"/><circle cx="12" cy="12" r="9"/></svg>
+      <span>History</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL: SWITCH / ADD MEMBER ==================== -->
+  <div class="modal-backdrop" id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+    <div class="modal-card">
+      <div class="flex-between mb-16">
+        <h2 class="card-title" id="userModalTitle">Switch or Add Member</h2>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="userModal">&times; Close</button>
+      </div>
+
+      <div id="userSwitcherList" class="mb-16"></div>
+
+      <div style="border-top: 1px solid var(--border); padding-top: 16px;">
+        <div class="flex-between mb-12">
+          <h3 class="card-title" id="userFormHeading" style="font-size:0.95rem;">Add New Competitor</h3>
+          <button type="button" class="btn btn-ghost btn-sm" id="cancelEditUserBtn" style="display:none;">Cancel Edit</button>
+        </div>
+        <form id="addUserForm">
+          <div class="form-grid mb-12">
+            <div class="field">
+              <label for="newUserName">Name</label>
+              <input type="text" id="newUserName" placeholder="e.g., Sam" required />
+            </div>
+            <div class="field">
+              <label for="newUserGoal">Primary Goal</label>
+              <select id="newUserGoal">
+                <option value="weight_loss">Weight Loss</option>
+                <option value="bulk_up">Bulk Up</option>
+                <option value="strength">Build Strength</option>
+                <option value="endurance">Build Endurance</option>
+                <option value="recomp">Body Recomposition</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="newUserSteps">Daily Step Goal</label>
+              <input type="number" id="newUserSteps" min="1000" max="50000" step="500" value="10000" />
+            </div>
+            <div class="field">
+              <label for="newUserAge">Age</label>
+              <input type="number" id="newUserAge" min="15" max="95" value="35" />
+            </div>
+            <div class="field">
+              <label for="newUserFeet">Height (ft)</label>
+              <input type="number" id="newUserFeet" min="3" max="8" value="5" />
+            </div>
+            <div class="field">
+              <label for="newUserInches">Height (in)</label>
+              <input type="number" id="newUserInches" min="0" max="11" value="10" />
+            </div>
+            <div class="field">
+              <label for="newUserUnit">Weight Unit</label>
+              <select id="newUserUnit">
+                <option value="lbs">Pounds (lbs)</option>
+                <option value="kg">Kilograms (kg)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field mb-12">
+            <label>Avatar Color</label>
+            <div class="color-swatches" id="newUserSwatches"></div>
+          </div>
+          <label class="flex-row mb-12 text-sm" style="cursor:pointer;">
+            <input type="checkbox" id="newUserShareWeight" checked style="width:18px; height:18px; accent-color:var(--accent);" />
+            <span>Show exact weight on shared Club profile</span>
+          </label>
+          <button type="submit" class="btn btn-primary" id="userFormSubmitBtn" style="width:100%;">+ Add &amp; Switch to Member</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: VIEW MEMBER PUBLIC STATS ==================== -->
+  <div class="modal-backdrop" id="memberDetailModal" role="dialog" aria-modal="true" aria-labelledby="memberDetailTitle">
+    <div class="modal-card">
+      <div class="flex-between mb-16">
+        <div class="flex-row">
+          <span class="avatar avatar-lg" id="mdAvatar">U</span>
+          <div>
+            <h2 class="card-title" id="memberDetailTitle">Member Name</h2>
+            <div class="text-xs text-muted" id="mdGoalSub">Weight Loss</div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="memberDetailModal">&times; Close</button>
+      </div>
+
+      <div class="grid grid-2 mb-16" style="align-items:center;">
+        <div style="display:flex; justify-content:center;" id="mdRings"></div>
+        <div class="ring-legend-list" id="mdMetricsList"></div>
+      </div>
+
+      <div style="border-top:1px solid var(--border); padding-top:14px;">
+        <h3 class="card-title mb-12" style="font-size:0.95rem;">Recent Workouts</h3>
+        <div id="mdRecentWorkouts"></div>
+      </div>
+
+      <div class="mt-16 flex-between">
+        <button type="button" class="btn btn-secondary btn-sm" id="mdEditBtn">Edit Member</button>
+        <div class="flex-row">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal="memberDetailModal">Close</button>
+          <button type="button" class="btn btn-primary btn-sm" id="mdSwitchBtn">Switch Active Profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./data.js" defer></script>
+  <script src="./charts.js" defer></script>
+  <script src="./health_import.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
