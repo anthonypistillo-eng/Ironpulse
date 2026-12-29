@@ -1423,12 +1423,13 @@ document.addEventListener('DOMContentLoaded', () => {
   async function syncFromAndroidHealthConnect(silent = false) {
     if (!NativeHealth || !NativeHealth.isNativeAndroid() || !HealthImport) return;
     const res = await NativeHealth.fetchRecentRecords(14);
+    renderNativeHealthBanner();
     if (!res.ok) {
       if (!silent) showToast(res.message || 'Could not read Health Connect.');
       return;
     }
     if (res.records.length === 0) {
-      if (!silent) showToast('Health Connect synced — no new steps or HR records in the last 14 days.');
+      if (!silent) showToast(res.diagnostic || 'Health Connect returned 0 records in the last 14 days.');
       return;
     }
     const user = getActiveUser();
@@ -1452,13 +1453,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (NativeHealth && NativeHealth.isNativeAndroid()) {
       const linked = NativeHealth.isAutoSyncEnabled();
+      const diag = NativeHealth.getLastDiagnostic ? NativeHealth.getLastDiagnostic() : '';
       titleEl.textContent = linked
         ? 'Android Health Connect — Auto-Sync Active'
         : 'Connect Android Health Connect (Samsung & Google)';
       descEl.textContent = linked
-        ? 'Automatically pulls Steps, Heart Rate & Weight from Samsung Health and Google Health when you open the app.'
-        : 'Grant one-time permission to automatically pull daily steps, heart rate & weight from Samsung Health / Google Health.';
-      if (connBtn) connBtn.style.display = linked ? 'none' : 'inline-flex';
+        ? diag || 'Automatically pulls Steps, Heart Rate & Weight from Health Connect when you open the app.'
+        : 'Grant one-time permission to automatically pull daily steps, heart rate & weight from Health Connect.';
+      if (connBtn) {
+        connBtn.style.display = 'inline-flex';
+        connBtn.textContent = linked ? 'Permissions' : 'Connect Health Connect';
+      }
       if (syncBtn) syncBtn.style.display = linked ? 'inline-flex' : 'none';
     } else {
       titleEl.textContent = 'Automatic Health Connect Sync (Android App Feature)';

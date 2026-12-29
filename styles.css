@@ -1370,7 +1370,7 @@ button, input, select, textarea {
     z-index: 45;
     background: var(--bg-elev);
     border-bottom: 1px solid var(--border);
-    padding: 9px 14px;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 10px;
   }
 
   .mobile-topbar .brand { padding: 0; }
@@ -1390,7 +1390,7 @@ button, input, select, textarea {
 
   .main-area {
     margin-left: 0;
-    padding: 16px 14px calc(var(--bottom-nav-h) + 26px);
+    padding: 16px 14px calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 32px);
   }
 
   .page-title { font-size: 1.42rem; }
@@ -1405,11 +1405,12 @@ button, input, select, textarea {
     left: 0;
     right: 0;
     bottom: 0;
-    height: var(--bottom-nav-h);
+    min-height: var(--bottom-nav-h);
     background: var(--bg-elev);
     border-top: 1px solid var(--border);
-    padding: 4px 4px env(safe-area-inset-bottom, 6px);
+    padding: 6px 4px calc(10px + env(safe-area-inset-bottom, 0px));
     z-index: 50;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
   }
 
   .bottom-nav-btn {

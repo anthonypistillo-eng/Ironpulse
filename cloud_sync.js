@@ -5,6 +5,17 @@
 window.IronPulseCloudSync = (() => {
   const CFG_KEY = 'ironpulse_cloud_cfg_v1';
 
+  function normalizeBaseUrl(rawUrl) {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    try {
+      const u = new URL(trimmed);
+      return `${u.protocol}//${u.host}`;
+    } catch {
+      return trimmed.replace(/\/rest\/v1.*$/i, '').replace(/\/+$/, '');
+    }
+  }
+
   function loadConfig() {
     try {
       const raw = localStorage.getItem(CFG_KEY);
@@ -12,7 +23,7 @@ window.IronPulseCloudSync = (() => {
       const parsed = JSON.parse(raw);
       return {
         enabled: Boolean(parsed.enabled && parsed.url && parsed.anonKey && parsed.clubCode),
-        url: String(parsed.url || '').trim().replace(/\/+$/, ''),
+        url: normalizeBaseUrl(parsed.url),
         anonKey: String(parsed.anonKey || '').trim(),
         clubCode: String(parsed.clubCode || 'my-home-gym').trim().toLowerCase()
       };
@@ -24,7 +35,7 @@ window.IronPulseCloudSync = (() => {
   function saveConfig(cfg) {
     const clean = {
       enabled: Boolean(cfg.enabled && cfg.url && cfg.anonKey && cfg.clubCode),
-      url: String(cfg.url || '').trim().replace(/\/+$/, ''),
+      url: normalizeBaseUrl(cfg.url),
       anonKey: String(cfg.anonKey || '').trim(),
       clubCode: String(cfg.clubCode || 'my-home-gym').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-') || 'my-home-gym'
     };
@@ -149,8 +160,9 @@ window.IronPulseCloudSync = (() => {
   }
 
   async function pull(cfg = loadConfig()) {
-    if (!cfg.enabled || !cfg.url || !cfg.anonKey) return { ok: false, reason: 'not_configured' };
-    const endpoint = `${cfg.url}/rest/v1/ironpulse_clubs?club_code=eq.${encodeURIComponent(cfg.clubCode)}&select=club_code,data,updated_at`;
+    const base = normalizeBaseUrl(cfg.url);
+    if (!cfg.enabled || !base || !cfg.anonKey) return { ok: false, reason: 'not_configured' };
+    const endpoint = `${base}/rest/v1/ironpulse_clubs?club_code=eq.${encodeURIComponent(cfg.clubCode)}&select=club_code,data,updated_at`;
     const res = await fetch(endpoint, { method: 'GET', headers: headers(cfg) });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
@@ -164,8 +176,9 @@ window.IronPulseCloudSync = (() => {
   }
 
   async function push(stateObj, cfg = loadConfig()) {
-    if (!cfg.enabled || !cfg.url || !cfg.anonKey) return { ok: false, reason: 'not_configured' };
-    const endpoint = `${cfg.url}/rest/v1/ironpulse_clubs?on_conflict=club_code`;
+    const base = normalizeBaseUrl(cfg.url);
+    if (!cfg.enabled || !base || !cfg.anonKey) return { ok: false, reason: 'not_configured' };
+    const endpoint = `${base}/rest/v1/ironpulse_clubs?on_conflict=club_code`;
     const payload = {
       club_code: cfg.clubCode,
       data: stateObj,
