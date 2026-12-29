@@ -6,10 +6,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const Data = window.IronPulseData;
   const Charts = window.IronPulseCharts;
   const HealthImport = window.IronPulseHealthImport;
+  const CloudSync = window.IronPulseCloudSync;
+  const NativeHealth = window.IronPulseNativeHealth;
+  const Demos = window.IronPulseDemos;
   const STORAGE_KEY_V2 = 'ironpulse_state_v2';
   const STORAGE_KEY_V1 = 'ironpulse_state_v1';
+  const REAL_BACKUP_KEY = 'ironpulse_real_backup_v2';
 
   const todayISO = () => Data.localISO();
+  let viewScope = 'mine'; // 'mine' | 'all'
+  let cloudSyncTimer = null;
+  let cloudSyncInFlight = false;
+  let cloudStatus = 'local'; // 'local' | 'synced' | 'syncing' | 'error'
 
   function getDefaultState() {
     const ownedEquipment = Data.EQUIPMENT_LIST.filter((e) => e.defaultOwned).map((e) => e.id);
@@ -83,13 +91,123 @@ document.addEventListener('DOMContentLoaded', () => {
     return state.users.find((u) => u.id === state.activeUserId) || state.users[0];
   }
 
-  function saveState() {
+  function isCurrentlyDemoState(st = state) {
+    return Boolean(st?.isDemoMode || (st?.users || []).some((u) => String(u.id || '').startsWith('usr_demo_')));
+  }
+
+  function saveState(skipCloudSchedule = false) {
     try {
       localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(state));
     } catch (err) {
       console.error('Failed to save state:', err);
     }
+    if (!skipCloudSchedule && !isCurrentlyDemoState(state) && CloudSync) {
+      const cfg = CloudSync.loadConfig();
+      if (cfg.enabled) {
+        clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = setTimeout(() => runCloudSync(true), 1200);
+      }
+    }
   }
+
+  function updateCloudStatusUI(status, detail = '') {
+    cloudStatus = status;
+    const cfg = CloudSync ? CloudSync.loadConfig() : { enabled: false };
+    const dotCls = status === 'synced' ? 'connected' : status === 'syncing' ? 'syncing' : status === 'error' ? 'error' : '';
+    const deskText =
+      status === 'synced' ? 'Cloud Synced' : status === 'syncing' ? 'Syncing...' : status === 'error' ? 'Sync Error' : 'Local Only';
+    const mobText =
+      status === 'synced' ? 'Cloud' : status === 'syncing' ? 'Sync...' : status === 'error' ? 'Err' : 'Local';
+
+    ['sidebarSyncDot', 'mobileSyncDot'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.className = `sync-dot ${dotCls}`;
+    });
+    const sLbl = document.getElementById('sidebarSyncLabel');
+    const mLbl = document.getElementById('mobileSyncLabel');
+    if (sLbl) sLbl.textContent = deskText;
+    if (mLbl) mLbl.textContent = mobText;
+
+    const badge = document.getElementById('cloudSyncBadge');
+    const meta = document.getElementById('cloudSyncStatusMeta');
+    if (badge) {
+      badge.className = `badge ${status === 'synced' ? 'badge-good' : status === 'syncing' ? 'badge-accent' : status === 'error' ? 'badge-danger' : 'badge-neutral'}`;
+      badge.textContent = deskText;
+    }
+    if (meta) {
+      if (detail) {
+        meta.textContent = detail;
+      } else if (!cfg.enabled) {
+        meta.textContent = 'Not connected — running locally on this device';
+      } else if (state.lastCloudSyncAt) {
+        const t = new Date(state.lastCloudSyncAt);
+        meta.textContent = `Club "${cfg.clubCode}" • Last synced ${isNaN(t) ? 'just now' : t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+      } else {
+        meta.textContent = `Connected to club "${cfg.clubCode}"`;
+      }
+    }
+  }
+
+  async function runCloudSync(silent = false) {
+    if (!CloudSync || cloudSyncInFlight) return;
+    if (isCurrentlyDemoState(state)) {
+      if (!silent) showToast('Exit Demo Mode first before syncing to Cloud.');
+      return;
+    }
+    const cfg = CloudSync.loadConfig();
+    if (!cfg.enabled) {
+      updateCloudStatusUI('local');
+      return;
+    }
+    cloudSyncInFlight = true;
+    updateCloudStatusUI('syncing');
+    try {
+      const res = await CloudSync.sync(state, cfg);
+      if (res.ok) {
+        state = res.state;
+        saveState(true);
+        updateCloudStatusUI('synced');
+        renderAll();
+        if (!silent) showToast('Synced with Cloud!');
+      } else {
+        updateCloudStatusUI('error', res.error || 'Sync failed — check Supabase settings');
+        if (!silent) showToast(`Cloud sync error: ${res.error || 'check settings'}`);
+      }
+    } catch (err) {
+      updateCloudStatusUI('error', err.message || 'Network unavailable');
+      if (!silent) showToast('Cloud sync offline — saved locally.');
+    } finally {
+      cloudSyncInFlight = false;
+    }
+  }
+
+  function setViewScope(scope) {
+    viewScope = scope === 'all' ? 'all' : 'mine';
+    document.querySelectorAll('[data-scope]').forEach((btn) => {
+      if (btn.classList.contains('seg-btn')) {
+        btn.classList.toggle('active', btn.dataset.scope === viewScope);
+      }
+    });
+    renderDashboard();
+    renderStatsView();
+    renderHistory();
+  }
+
+  document.querySelectorAll('[data-scope]').forEach((btn) => {
+    btn.addEventListener('click', () => setViewScope(btn.dataset.scope));
+  });
+
+  ['sidebarSyncBtn', 'mobileSyncBtn'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('click', () => {
+      if (CloudSync && CloudSync.loadConfig().enabled) {
+        runCloudSync(false);
+      } else {
+        switchView('history');
+        document.getElementById('cloudUrl')?.focus();
+        showToast('Enter your Supabase URL & Key below to enable automatic cloud sync.');
+      }
+    });
+  });
 
   // --- Toast Notification ---
   let toastTimer = null;
@@ -314,6 +432,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (!target || state.users.length <= 1) return;
           if (!confirm(`Remove ${target.profile.name} and their logged history?`)) return;
           state.users = state.users.filter((u) => u.id !== uid);
+          state.deletedUserIds = Array.from(new Set([...(state.deletedUserIds || []), uid]));
           if (state.activeUserId === uid) state.activeUserId = state.users[0].id;
           if (editingUserId === uid) resetUserFormToAddMode();
           saveState();
@@ -365,6 +484,7 @@ document.addEventListener('DOMContentLoaded', () => {
         target.profile.heightInches = heightInches;
         target.profile.unit = unit;
         target.profile.shareWeightPublicly = shareWeightPublicly;
+        target.updatedAt = Date.now();
         if (goalChanged) {
           target.program = Data.generateProgram(target.profile, state.ownedEquipment);
         }
@@ -655,7 +775,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const ex = Data.EXERCISE_LIBRARY.find((e) => e.id === id);
     if (!ex) return;
     activeExercises.push({
+      exerciseId: ex.id,
       name: ex.name,
+      pattern: ex.pattern,
       equipment: ex.equipment,
       type: ex.type,
       cue: ex.cue,
@@ -669,6 +791,59 @@ document.addEventListener('DOMContentLoaded', () => {
             ]
     });
     renderActiveExercises();
+  });
+
+  function openExerciseDemo(exerciseObj) {
+    if (!Demos) return;
+    const libMatch =
+      Data.EXERCISE_LIBRARY.find((e) => e.id === (exerciseObj.exerciseId || exerciseObj.id)) ||
+      Data.EXERCISE_LIBRARY.find((e) => e.name.toLowerCase() === (exerciseObj.name || '').toLowerCase());
+    const merged = { ...(libMatch || {}), ...(exerciseObj || {}) };
+    const info = Demos.getDemoData(merged);
+
+    document.getElementById('demoExTitle').textContent = info.name;
+    document.getElementById('demoExPattern').textContent = info.label;
+    document.getElementById('demoExTempo').textContent = info.tempo;
+    document.getElementById('demoSvgMount').innerHTML = info.svg;
+
+    const stage = document.getElementById('demoStage');
+    const pauseBtn = document.getElementById('demoPauseBtn');
+    if (stage) stage.classList.remove('paused');
+    if (pauseBtn) pauseBtn.textContent = 'Pause Animation';
+
+    const cueBox = document.getElementById('demoExCueBox');
+    if (cueBox) {
+      if (info.cue) {
+        cueBox.style.display = 'block';
+        cueBox.innerHTML = `<strong>Coach Cue:</strong> ${escapeHtml(info.cue)}`;
+      } else {
+        cueBox.style.display = 'none';
+      }
+    }
+
+    document.getElementById('demoStepsList').innerHTML = info.steps
+      .map((s) => `<li>${escapeHtml(s)}</li>`)
+      .join('');
+    document.getElementById('demoAvoidText').textContent = info.avoid;
+
+    const ytLink = document.getElementById('demoYoutubeLink');
+    if (ytLink) ytLink.href = info.youtubeUrl;
+
+    openModal('exerciseDemoModal');
+  }
+
+  document.getElementById('demoPauseBtn')?.addEventListener('click', () => {
+    const stage = document.getElementById('demoStage');
+    const btn = document.getElementById('demoPauseBtn');
+    if (!stage || !btn) return;
+    const isPaused = stage.classList.toggle('paused');
+    btn.textContent = isPaused ? 'Resume Animation' : 'Pause Animation';
+  });
+
+  document.getElementById('previewLibraryExBtn')?.addEventListener('click', () => {
+    const id = document.getElementById('exercisePicker')?.value;
+    const ex = Data.EXERCISE_LIBRARY.find((e) => e.id === id);
+    if (ex) openExerciseDemo(ex);
   });
 
   document.getElementById('addCustomExBtn')?.addEventListener('click', () => {
@@ -743,7 +918,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 ${ex.cue ? `<div class="text-xs text-muted">${escapeHtml(ex.cue)}</div>` : ''}
                 ${ex.equipment?.length ? `<div class="flex-row" style="gap:5px; margin-top:6px;">${ex.equipment.map((e) => `<span class="eq-pill">${escapeHtml(eqLabel(e))}</span>`).join('')}</div>` : ''}
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" data-remove-ex="${exIdx}">Remove</button>
+              <div class="flex-row" style="gap:6px;">
+                <button type="button" class="demo-btn" data-demo-active="${exIdx}">Demo ▶</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-remove-ex="${exIdx}">Remove</button>
+              </div>
             </div>
             <table class="set-table">
               <thead>
@@ -799,6 +977,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const [exIdx, sIdx] = btn.dataset.removeSet.split(':').map(Number);
         activeExercises[exIdx].sets.splice(sIdx, 1);
         renderActiveExercises();
+      });
+    });
+
+    container.querySelectorAll('[data-demo-active]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ex = activeExercises[Number(btn.dataset.demoActive)];
+        if (ex) openExerciseDemo(ex);
       });
     });
 
@@ -1143,21 +1328,246 @@ document.addEventListener('DOMContentLoaded', () => {
     user.profile.unit = document.getElementById('profUnit').value || 'lbs';
     user.profile.dailyStepGoal = parseInt(document.getElementById('profStepGoal').value, 10) || 10000;
     user.profile.shareWeightPublicly = Boolean(document.getElementById('profShareWeight').checked);
+    user.updatedAt = Date.now();
     saveState();
     renderAll();
     showToast('Profile settings saved.');
   });
 
+  // ========================================================================
+  // SUPABASE CLOUD SYNC SETTINGS & NATIVE ANDROID HEALTH CONNECT
+  // ========================================================================
+  function populateCloudSyncForm() {
+    if (!CloudSync) return;
+    const cfg = CloudSync.loadConfig();
+    const urlEl = document.getElementById('cloudUrl');
+    const keyEl = document.getElementById('cloudAnonKey');
+    const codeEl = document.getElementById('cloudClubCode');
+    if (urlEl && !urlEl.value) urlEl.value = cfg.url || '';
+    if (keyEl && !keyEl.value) keyEl.value = cfg.anonKey || '';
+    if (codeEl) codeEl.value = cfg.clubCode || 'my-home-gym';
+    updateCloudStatusUI(cfg.enabled ? (cloudStatus === 'local' ? 'synced' : cloudStatus) : 'local');
+  }
+
+  document.getElementById('cloudTestBtn')?.addEventListener('click', async () => {
+    if (!CloudSync) return;
+    const cfg = {
+      url: document.getElementById('cloudUrl').value,
+      anonKey: document.getElementById('cloudAnonKey').value,
+      clubCode: document.getElementById('cloudClubCode').value || 'my-home-gym'
+    };
+    if (!cfg.url || !cfg.anonKey) {
+      showToast('Enter both Supabase Project URL and Anon Key first.');
+      return;
+    }
+    updateCloudStatusUI('syncing', 'Testing connection...');
+    const res = await CloudSync.testConnection(cfg);
+    updateCloudStatusUI(res.ok ? 'synced' : 'error', res.message);
+    showToast(res.message);
+  });
+
+  document.getElementById('cloudSyncForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!CloudSync) return;
+    const url = document.getElementById('cloudUrl').value.trim();
+    const anonKey = document.getElementById('cloudAnonKey').value.trim();
+    const clubCode = document.getElementById('cloudClubCode').value.trim() || 'my-home-gym';
+    if (!url || !anonKey) {
+      showToast('Please enter your Supabase Project URL and Anon Key.');
+      return;
+    }
+    CloudSync.saveConfig({ enabled: true, url, anonKey, clubCode });
+    await runCloudSync(false);
+  });
+
+  document.getElementById('cloudDisconnectBtn')?.addEventListener('click', () => {
+    if (!CloudSync) return;
+    const cfg = CloudSync.loadConfig();
+    CloudSync.saveConfig({ ...cfg, enabled: false });
+    updateCloudStatusUI('local');
+    showToast('Cloud sync disabled — staying local only.');
+  });
+
+  document.getElementById('cloudCopyCodeBtn')?.addEventListener('click', async () => {
+    if (!CloudSync) return;
+    const cfg = CloudSync.loadConfig();
+    if (!cfg.url || !cfg.anonKey) {
+      showToast('Save your Supabase URL & Key first before copying a setup code.');
+      return;
+    }
+    const code = CloudSync.encodeShareCode(cfg);
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('Setup code copied! Paste it on your Android phone or Desktop.');
+    } catch {
+      prompt('Copy this Cloud Setup Code:', code);
+    }
+  });
+
+  document.getElementById('cloudApplyCodeBtn')?.addEventListener('click', async () => {
+    if (!CloudSync) return;
+    const inp = document.getElementById('cloudPasteCodeInput');
+    const decoded = CloudSync.decodeShareCode(inp?.value);
+    if (!decoded) {
+      showToast('Invalid setup code.');
+      return;
+    }
+    CloudSync.saveConfig(decoded);
+    document.getElementById('cloudUrl').value = decoded.url;
+    document.getElementById('cloudAnonKey').value = decoded.anonKey;
+    document.getElementById('cloudClubCode').value = decoded.clubCode;
+    inp.value = '';
+    await runCloudSync(false);
+  });
+
+  async function syncFromAndroidHealthConnect(silent = false) {
+    if (!NativeHealth || !NativeHealth.isNativeAndroid() || !HealthImport) return;
+    const res = await NativeHealth.fetchRecentRecords(14);
+    if (!res.ok) {
+      if (!silent) showToast(res.message || 'Could not read Health Connect.');
+      return;
+    }
+    if (res.records.length === 0) {
+      if (!silent) showToast('Health Connect synced — no new steps or HR records in the last 14 days.');
+      return;
+    }
+    const user = getActiveUser();
+    const { added, updated } = HealthImport.mergeIntoUser(
+      user,
+      res.records,
+      Data.calcBMI,
+      getTotalHeightInches(user)
+    );
+    saveState();
+    renderAll();
+    if (!silent) showToast(`Health Connect synced! (${added} new days, ${updated} updated)`);
+  }
+
+  function renderNativeHealthBanner() {
+    const titleEl = document.getElementById('hcBannerTitle');
+    const descEl = document.getElementById('hcBannerDesc');
+    const connBtn = document.getElementById('hcConnectBtn');
+    const syncBtn = document.getElementById('hcSyncNowBtn');
+    if (!titleEl || !descEl) return;
+
+    if (NativeHealth && NativeHealth.isNativeAndroid()) {
+      const linked = NativeHealth.isAutoSyncEnabled();
+      titleEl.textContent = linked
+        ? 'Android Health Connect — Auto-Sync Active'
+        : 'Connect Android Health Connect (Samsung & Google)';
+      descEl.textContent = linked
+        ? 'Automatically pulls Steps, Heart Rate & Weight from Samsung Health and Google Health when you open the app.'
+        : 'Grant one-time permission to automatically pull daily steps, heart rate & weight from Samsung Health / Google Health.';
+      if (connBtn) connBtn.style.display = linked ? 'none' : 'inline-flex';
+      if (syncBtn) syncBtn.style.display = linked ? 'inline-flex' : 'none';
+    } else {
+      titleEl.textContent = 'Automatic Health Connect Sync (Android App Feature)';
+      descEl.textContent =
+        'Running in web browser mode. Install the IronPulse Android APK (built automatically by GitHub Actions) for automatic Samsung & Google Health sync, or use the file importer below.';
+      if (connBtn) connBtn.style.display = 'none';
+      if (syncBtn) syncBtn.style.display = 'none';
+    }
+  }
+
+  document.getElementById('hcConnectBtn')?.addEventListener('click', async () => {
+    if (!NativeHealth) return;
+    const res = await NativeHealth.requestPermissions();
+    showToast(res.message);
+    renderNativeHealthBanner();
+    if (res.ok) await syncFromAndroidHealthConnect(false);
+  });
+
+  document.getElementById('hcSyncNowBtn')?.addEventListener('click', () => {
+    syncFromAndroidHealthConnect(false);
+  });
+
   function loadDemoDataset() {
+    // Save current real user data before switching into demo sandbox
+    if (!isCurrentlyDemoState(state)) {
+      try {
+        localStorage.setItem(REAL_BACKUP_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.warn('Could not back up real state before demo:', err);
+      }
+    }
     const demo = Data.createMultiUserDemo();
+    state.isDemoMode = true;
     state.users = demo.users;
     state.activeUserId = demo.activeUserId;
     state.ownedEquipment = demo.ownedEquipment;
     activeExercises = [];
+    saveState(true);
+    renderAll();
+    showToast('Demo Mode loaded — click "Exit Demo" at the top anytime to return to your real data.');
+  }
+
+  function exitDemoMode() {
+    // 1. Restore saved real v2 snapshot if available
+    try {
+      const savedReal = localStorage.getItem(REAL_BACKUP_KEY);
+      if (savedReal) {
+        const parsed = JSON.parse(savedReal);
+        if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0 && !isCurrentlyDemoState(parsed)) {
+          state = { ...getDefaultState(), ...parsed, isDemoMode: false };
+          localStorage.removeItem(REAL_BACKUP_KEY);
+          activeExercises = [];
+          saveState();
+          renderAll();
+          showToast('Switched back to your real user data!');
+          return;
+        }
+      }
+    } catch {
+      // Fall through to v1 recovery or clean start
+    }
+
+    // 2. Fallback: recover original v1 data if still present in browser storage
+    try {
+      const rawV1 = localStorage.getItem(STORAGE_KEY_V1);
+      if (rawV1) {
+        const old = JSON.parse(rawV1);
+        const owned = Array.isArray(old.ownedEquipment)
+          ? old.ownedEquipment
+          : Data.EQUIPMENT_LIST.filter((e) => e.defaultOwned).map((e) => e.id);
+        const restoredUser = Data.createUser(
+          {
+            id: 'usr_primary',
+            name: old.profile?.name || 'You',
+            color: '#fc4c02',
+            profile: old.profile || {},
+            stats: old.stats || [],
+            workouts: old.workouts || [],
+            program: old.program || null
+          },
+          owned
+        );
+        state = {
+          ...getDefaultState(),
+          ownedEquipment: owned,
+          users: [restoredUser],
+          activeUserId: restoredUser.id,
+          isDemoMode: false
+        };
+        activeExercises = [];
+        saveState();
+        renderAll();
+        showToast('Restored your saved profile data!');
+        return;
+      }
+    } catch {
+      // Fall through to fresh real profile
+    }
+
+    // 3. Otherwise clear demo users cleanly to a fresh real account
+    state = getDefaultState();
+    state.isDemoMode = false;
+    activeExercises = [];
     saveState();
     renderAll();
-    showToast('Loaded 3-member Club demo — check out the Leaderboard & Rings!');
+    showToast('Exited Demo Mode — ready for your real profile!');
   }
+
+  document.getElementById('exitDemoBtn')?.addEventListener('click', exitDemoMode);
 
   ['dashDemoBtn', 'competeDemoBtn', 'settingsDemoBtn'].forEach((id) => {
     document.getElementById(id)?.addEventListener('click', loadDemoDataset);
@@ -1246,6 +1656,64 @@ document.addEventListener('DOMContentLoaded', () => {
     if (sCnt) sCnt.textContent = `${state.users.length} ${state.users.length === 1 ? 'member' : 'members'} • Switch / Add`;
   }
 
+  function renderAllMembersCards(container) {
+    if (!container) return;
+    const cards = state.users
+      .map((u) => {
+        const isMe = u.id === state.activeUserId;
+        const m = Data.computeUserMetrics(u, 7);
+        const unit = u.profile.unit || 'lbs';
+        const goalShort = Data.GOALS[u.profile.goal]?.shortLabel || 'Fitness';
+        const weightDisplay =
+          u.profile.shareWeightPublicly !== false && m.currentWeight
+            ? Data.formatWeight(m.currentWeight, unit)
+            : `${m.goalPct}% to goal`;
+        const bpDisplay = m.latestBP ? `${m.latestBP.systolic}/${m.latestBP.diastolic}` : '—';
+        const rhrDisplay = m.latestRhr ? `${m.latestRhr} bpm` : '—';
+
+        return `
+          <div class="member-stat-card ${isMe ? 'is-me' : ''}" data-open-member="${u.id}">
+            <div class="flex-between">
+              <div class="flex-row">
+                <span class="avatar" style="background:${escapeHtml(u.profile.color || '#fc4c02')};">${escapeHtml(Data.getInitials(u.profile.name))}</span>
+                <div>
+                  <div style="font-weight:800; font-size:0.98rem;">
+                    ${escapeHtml(u.profile.name)} ${isMe ? '<span class="badge badge-accent">You</span>' : ''}
+                  </div>
+                  <div class="text-xs text-muted">${escapeHtml(goalShort)} • ${m.streak}d streak</div>
+                </div>
+              </div>
+              <span class="badge badge-good num">${m.goalPct}%</span>
+            </div>
+            <div class="member-mini-grid num">
+              <div class="member-mini-cell">
+                <div class="text-xs text-muted">Today's Steps</div>
+                <div style="font-weight:800; color:var(--ring-step);">${m.todaySteps.toLocaleString()}</div>
+              </div>
+              <div class="member-mini-cell">
+                <div class="text-xs text-muted">Workouts (7d)</div>
+                <div style="font-weight:800; color:var(--ring-move);">${m.workoutsCount} (${m.totalMinutes}m)</div>
+              </div>
+              <div class="member-mini-cell">
+                <div class="text-xs text-muted">Weight / Goal</div>
+                <div style="font-weight:700;">${escapeHtml(weightDisplay)}</div>
+              </div>
+              <div class="member-mini-cell">
+                <div class="text-xs text-muted">BP • RHR</div>
+                <div style="font-weight:700;">${bpDisplay} • ${rhrDisplay}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    container.innerHTML = cards;
+    container.querySelectorAll('[data-open-member]').forEach((el) => {
+      el.addEventListener('click', () => openMemberDetail(el.dataset.openMember));
+    });
+  }
+
   function renderDashboard() {
     const user = getActiveUser();
     const unit = user.profile.unit || 'lbs';
@@ -1255,8 +1723,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const startWeight = user.profile.startWeight || curWeight;
     const goalMeta = Data.GOALS[user.profile.goal] || Data.GOALS.weight_loss;
 
+    const allPanel = document.getElementById('dashAllMembersPanel');
+    const myPanel = document.getElementById('dashMyStatsPanel');
+    if (allPanel && myPanel) {
+      const showAll = viewScope === 'all';
+      allPanel.style.display = showAll ? 'block' : 'none';
+      myPanel.style.display = showAll ? 'none' : 'block';
+      if (showAll) renderAllMembersCards(document.getElementById('dashAllMembersGrid'));
+    }
+
     // Greeting
-    document.getElementById('dashGreeting').textContent = `${user.profile.name}'s Summary`;
+    document.getElementById('dashGreeting').textContent =
+      viewScope === 'all' ? 'All Members Summary' : `${user.profile.name}'s Summary`;
     document.getElementById('dashSubtitle').textContent = `${goalMeta.label} • ${state.ownedEquipment.length} home-gym items active`;
 
     const hasAnyData = state.users.some((u) => u.stats.length > 0 || u.workouts.length > 0);
@@ -1511,6 +1989,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const unit = user.profile.unit || 'lbs';
     const m = Data.computeUserMetrics(user, 7);
     const stepGoal = user.profile.dailyStepGoal || 10000;
+    const showAll = viewScope === 'all';
+
+    renderNativeHealthBanner();
+
+    const allPanel = document.getElementById('statsAllMembersPanel');
+    const myTools = document.getElementById('statsMyPersonalTools');
+    const memberColHead = document.getElementById('statsMemberColHead');
+    const tblTitle = document.getElementById('statsTableTitle');
+    if (allPanel && myTools) {
+      allPanel.style.display = showAll ? 'block' : 'none';
+      myTools.style.display = showAll ? 'none' : 'block';
+      if (showAll) renderAllMembersCards(document.getElementById('statsAllMembersGrid'));
+    }
+    if (memberColHead) memberColHead.style.display = showAll ? 'table-cell' : 'none';
+    if (tblTitle) tblTitle.textContent = showAll ? 'All Members — Logged Measurements' : `${user.profile.name}'s Logged Measurements`;
 
     const qStatus = document.getElementById('quickStepsStatus');
     if (qStatus) qStatus.textContent = `${m.todaySteps.toLocaleString()} / ${stepGoal.toLocaleString()} steps (${m.rings.steps.pct}%)`;
@@ -1549,18 +2042,27 @@ document.addEventListener('DOMContentLoaded', () => {
         .join('');
     }
 
-    const sorted = [...user.stats].sort((a, b) => b.date.localeCompare(a.date));
-    document.getElementById('statsCountLabel').textContent = `${sorted.length} ${sorted.length === 1 ? 'entry' : 'entries'}`;
+    const rows = showAll
+      ? state.users
+          .flatMap((u) => (u.stats || []).map((s) => ({ owner: u, stat: s })))
+          .sort((a, b) => (b.stat.date || '').localeCompare(a.stat.date || ''))
+      : [...user.stats]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map((s) => ({ owner: user, stat: s }));
+
+    document.getElementById('statsCountLabel').textContent = `${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}`;
 
     const tbody = document.getElementById('statsTableBody');
     if (!tbody) return;
-    if (sorted.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:26px; color:var(--text-muted);">No stats logged yet for ${escapeHtml(user.profile.name)}.</td></tr>`;
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="${showAll ? 9 : 8}" style="text-align:center; padding:26px; color:var(--text-muted);">No stats logged yet.</td></tr>`;
       return;
     }
 
-    tbody.innerHTML = sorted
-      .map((s) => {
+    tbody.innerHTML = rows
+      .map(({ owner, stat: s }) => {
+        const ownerUnit = owner.profile.unit || 'lbs';
+        const canShowWt = owner.id === state.activeUserId || owner.profile.shareWeightPublicly !== false;
         const bpCat = Data.getBPCategory(s.systolic, s.diastolic);
         const bmiCat = Data.getBMICategory(s.bmi);
         const rhrBf = [s.rhr ? `${s.rhr} bpm` : null, s.bodyFat ? `${s.bodyFat}% BF` : null, s.waist ? `${s.waist}"` : null]
@@ -1569,14 +2071,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
         return `
           <tr>
+            ${
+              showAll
+                ? `<td style="white-space:nowrap;"><span class="flex-row" style="gap:6px;"><span class="avatar avatar-sm" style="width:22px;height:22px;font-size:0.65rem;background:${escapeHtml(owner.profile.color || '#fc4c02')};">${escapeHtml(Data.getInitials(owner.profile.name))}</span><strong class="text-xs">${escapeHtml(owner.profile.name)}</strong></span></td>`
+                : ''
+            }
             <td class="num" style="white-space:nowrap;">${escapeHtml(s.date)}</td>
-            <td class="num" style="font-weight:700;">${s.weight != null ? Data.formatWeight(s.weight, unit) : '—'}</td>
+            <td class="num" style="font-weight:700;">${s.weight != null ? (canShowWt ? Data.formatWeight(s.weight, ownerUnit) : '<span class="text-muted">Private</span>') : '—'}</td>
             <td class="num">${s.steps != null ? Number(s.steps).toLocaleString() : '<span class="text-muted">—</span>'}</td>
             <td class="num">${s.bmi != null ? `${s.bmi.toFixed(1)} <span class="badge badge-${bmiCat.tone}">${bmiCat.label}</span>` : '—'}</td>
             <td class="num">${s.systolic && s.diastolic ? `${s.systolic}/${s.diastolic} <span class="badge badge-${bpCat.tone}">${bpCat.label}</span>` : '<span class="text-muted">—</span>'}</td>
             <td class="num text-sm">${rhrBf || '<span class="text-muted">—</span>'}</td>
             <td class="text-xs text-muted" style="max-width:190px;">${escapeHtml(s.notes || '—')}</td>
-            <td><button type="button" class="btn btn-ghost btn-sm" data-delete-stat="${s.id}" title="Delete entry">&times;</button></td>
+            <td>${owner.id === state.activeUserId ? `<button type="button" class="btn btn-ghost btn-sm" data-delete-stat="${s.id}" title="Delete entry">&times;</button>` : ''}</td>
           </tr>
         `;
       })
@@ -1672,11 +2179,14 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="grid" style="gap:8px;">
           ${day.exercises
             .map(
-              (ex) => `
+              (ex, exIdx) => `
             <div class="program-ex-item">
               <div class="program-ex-top">
                 <span class="program-ex-name">${escapeHtml(ex.name)}</span>
-                <span class="program-ex-rx num">${ex.type === 'cardio' ? escapeHtml(ex.reps) : `${ex.sets} × ${escapeHtml(ex.reps)}`}</span>
+                <div class="flex-row" style="gap:6px;">
+                  <span class="program-ex-rx num">${ex.type === 'cardio' ? escapeHtml(ex.reps) : `${ex.sets} × ${escapeHtml(ex.reps)}`}</span>
+                  <button type="button" class="demo-btn" data-demo-prog="${idx}:${exIdx}">Demo ▶</button>
+                </div>
               </div>
               <div class="flex-row" style="gap:5px; margin-top:5px;">
                 ${ex.equipment.map((e) => `<span class="eq-pill">${escapeHtml(eqLabel(e))}</span>`).join('')}
@@ -1698,10 +2208,21 @@ document.addEventListener('DOMContentLoaded', () => {
     daysEl.querySelectorAll('[data-start-day]').forEach((btn) => {
       btn.addEventListener('click', () => loadProgramDayIntoLogger(Number(btn.dataset.startDay)));
     });
+
+    daysEl.querySelectorAll('[data-demo-prog]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [dIdx, eIdx] = btn.dataset.demoProg.split(':').map(Number);
+        const ex = prog.days?.[dIdx]?.exercises?.[eIdx];
+        if (ex) openExerciseDemo(ex);
+      });
+    });
   }
 
   function renderHistory() {
     const user = getActiveUser();
+    const showAll = viewScope === 'all';
+    populateCloudSyncForm();
+
     document.getElementById('profName').value = user.profile.name || '';
     document.getElementById('profFeet').value = user.profile.heightFeet || 5;
     document.getElementById('profInches').value = user.profile.heightInches || 10;
@@ -1710,26 +2231,35 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('profStepGoal').value = user.profile.dailyStepGoal || 10000;
     document.getElementById('profShareWeight').checked = user.profile.shareWeightPublicly !== false;
 
+    const listTitle = document.getElementById('historyListTitle');
+    if (listTitle) listTitle.textContent = showAll ? 'All Members — Completed Workouts' : `${user.profile.name}'s Completed Workouts`;
+
     const query = (document.getElementById('historySearch')?.value || '').trim().toLowerCase();
     const list = document.getElementById('workoutHistoryList');
     if (!list) return;
 
-    const filtered = (user.workouts || []).filter((w) => {
+    const rawEntries = showAll
+      ? state.users
+          .flatMap((u) => (u.workouts || []).map((w) => ({ owner: u, workout: w })))
+          .sort((a, b) => (b.workout.date || '').localeCompare(a.workout.date || ''))
+      : (user.workouts || []).map((w) => ({ owner: user, workout: w }));
+
+    const filtered = rawEntries.filter(({ owner, workout: w }) => {
       if (!query) return true;
+      const inMember = (owner.profile.name || '').toLowerCase().includes(query);
       const inTitle = (w.title || '').toLowerCase().includes(query);
       const inEx = (w.exercises || []).some((e) => (e.name || '').toLowerCase().includes(query));
-      return inTitle || inEx;
+      return inMember || inTitle || inEx;
     });
 
     if (filtered.length === 0) {
-      list.innerHTML = `<div class="chart-empty">No workouts logged yet for ${escapeHtml(user.profile.name)}.</div>`;
+      list.innerHTML = `<div class="chart-empty">No workouts logged yet.</div>`;
       return;
     }
 
-    const unit = user.profile.unit || 'lbs';
-
     list.innerHTML = filtered
-      .map((w) => {
+      .map(({ owner, workout: w }) => {
+        const unit = owner.profile.unit || 'lbs';
         const totalSets = (w.exercises || []).reduce((sum, e) => sum + (e.sets?.length || 0), 0);
         const exSummary = (w.exercises || [])
           .map((e) => {
@@ -1744,14 +2274,19 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="workout-history-item">
             <div class="workout-history-top">
               <div>
+                ${
+                  showAll
+                    ? `<div class="flex-row" style="gap:6px; margin-bottom:4px;"><span class="avatar avatar-sm" style="width:22px;height:22px;font-size:0.65rem;background:${escapeHtml(owner.profile.color || '#fc4c02')};">${escapeHtml(Data.getInitials(owner.profile.name))}</span><strong class="text-xs">${escapeHtml(owner.profile.name)}</strong></div>`
+                    : ''
+                }
                 <div style="font-weight:700; font-size:1rem;">${escapeHtml(w.title)}</div>
                 <div class="text-xs text-muted num" style="margin-top:3px;">
                   ${escapeHtml(w.date)} • ${w.durationMinutes} min • ${totalSets} sets • RPE ${w.rpe || '—'}${w.calories ? ` • ~${w.calories} kcal` : ''}${w.avgHr ? ` • HR ${w.avgHr}${w.maxHr ? `/${w.maxHr}` : ''} bpm` : ''}
                 </div>
               </div>
               <div class="flex-row">
-                <button type="button" class="btn btn-secondary btn-sm" data-repeat-wk="${w.id}">Repeat</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-delete-wk="${w.id}">Delete</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-repeat-wk="${owner.id}:${w.id}">Repeat</button>
+                ${owner.id === state.activeUserId ? `<button type="button" class="btn btn-ghost btn-sm" data-delete-wk="${w.id}">Delete</button>` : ''}
               </div>
             </div>
             <div class="mt-12">${exSummary}</div>
@@ -1763,7 +2298,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     list.querySelectorAll('[data-repeat-wk]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const found = user.workouts.find((w) => w.id === btn.dataset.repeatWk);
+        const [ownerId, wkId] = btn.dataset.repeatWk.split(':');
+        const owner = state.users.find((u) => u.id === ownerId) || user;
+        const found = (owner.workouts || []).find((w) => w.id === wkId);
         if (!found) return;
         document.getElementById('wkDate').value = todayISO();
         document.getElementById('wkTitle').value = found.title;
@@ -1789,6 +2326,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderAll() {
+    const demoBanner = document.getElementById('demoModeBanner');
+    if (demoBanner) demoBanner.classList.toggle('visible', isCurrentlyDemoState(state));
     applyTheme();
     renderUserChrome();
     populateExercisePicker();
@@ -1808,6 +2347,31 @@ document.addEventListener('DOMContentLoaded', () => {
   if (stDateEl) stDateEl.value = todayISO();
 
   renderAll();
+
+  // Auto-sync on launch & resume (Cloud + Native Android Health Connect)
+  if (CloudSync && CloudSync.loadConfig().enabled) {
+    runCloudSync(true);
+  }
+  if (NativeHealth && NativeHealth.isNativeAndroid() && NativeHealth.isAutoSyncEnabled()) {
+    syncFromAndroidHealthConnect(true);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (NativeHealth && NativeHealth.isNativeAndroid() && NativeHealth.isAutoSyncEnabled()) {
+        syncFromAndroidHealthConnect(true);
+      }
+      if (CloudSync && CloudSync.loadConfig().enabled) {
+        runCloudSync(true);
+      }
+    }
+  });
+
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && CloudSync && CloudSync.loadConfig().enabled) {
+      runCloudSync(true);
+    }
+  }, 60000);
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

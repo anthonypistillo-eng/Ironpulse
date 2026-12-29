@@ -1,0 +1,8 @@
+{
+  "appId": "com.ironpulse.fitness",
+  "appName": "IronPulse",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

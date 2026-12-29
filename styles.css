@@ -1095,6 +1095,222 @@ button, input, select, textarea {
   border: 1px solid rgba(14, 165, 233, 0.25);
 }
 
+.hc-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(22, 163, 74, 0.12), rgba(14, 165, 233, 0.1));
+  border: 1px solid rgba(22, 163, 74, 0.28);
+}
+
+.demo-mode-banner {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: var(--amber-dim);
+  border: 1px solid rgba(217, 119, 6, 0.4);
+  font-size: 0.88rem;
+}
+
+.demo-mode-banner.visible {
+  display: flex;
+}
+
+/* --- Animated Exercise Demo Modal --- */
+.demo-stage {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 10px 6px;
+  margin-bottom: 14px;
+}
+
+.demo-svg {
+  width: 100%;
+  max-height: 215px;
+  display: block;
+}
+
+.demo-svg-caption {
+  fill: var(--text-soft);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font);
+}
+
+.demo-stage.paused * {
+  animation-play-state: paused !important;
+}
+
+.demo-steps-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+}
+
+.demo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(252, 76, 2, 0.35);
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.12s, transform 0.1s;
+}
+
+.demo-btn:hover { filter: brightness(1.06); }
+.demo-btn:active { transform: scale(0.96); }
+
+/* Biomechanical Keyframe Animations */
+@keyframes animSquat {
+  0%, 100% { transform: translateY(0px); }
+  45%, 55% { transform: translateY(34px); }
+}
+@keyframes animSquatLegs {
+  0%, 100% { transform: scaleY(1); transform-origin: 160px 165px; }
+  45%, 55% { transform: scaleY(0.56); transform-origin: 160px 165px; }
+}
+@keyframes animHinge {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 55% { transform: rotate(58deg); }
+}
+@keyframes animPressUp {
+  0%, 100% { transform: translateY(28px); }
+  45%, 55% { transform: translateY(0px); }
+}
+@keyframes animOhp {
+  0%, 100% { transform: translateY(22px); }
+  45%, 55% { transform: translateY(-10px); }
+}
+@keyframes animPulldown {
+  0%, 100% { transform: translateY(0px); }
+  45%, 55% { transform: translateY(34px); }
+}
+@keyframes animRow {
+  0%, 100% { transform: translateX(-26px); }
+  45%, 55% { transform: translateX(10px); }
+}
+@keyframes animCurl {
+  0%, 100% { transform: rotate(54deg); }
+  45%, 55% { transform: rotate(-42deg); }
+}
+@keyframes animStride {
+  0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+  50% { transform: translate(4px, -7px) rotate(2deg); }
+}
+@keyframes animPunch {
+  0%, 100% { transform: translateX(-34px); }
+  35% { transform: translateX(4px); }
+  55% { transform: translateX(-18px); }
+  80% { transform: translateX(5px); }
+}
+@keyframes animBag {
+  0%, 100% { transform: rotate(0deg); }
+  38% { transform: rotate(9deg); }
+  58% { transform: rotate(-2deg); }
+  83% { transform: rotate(10deg); }
+}
+@keyframes animLegRaise {
+  0%, 100% { transform: rotate(8deg); }
+  45%, 55% { transform: rotate(-64deg); }
+}
+
+.anim-squat { animation: animSquat 2.8s ease-in-out infinite; }
+.anim-squat-legs { animation: animSquatLegs 2.8s ease-in-out infinite; }
+.anim-hinge { animation: animHinge 3.0s ease-in-out infinite; }
+.anim-press-up { animation: animPressUp 2.6s ease-in-out infinite; }
+.anim-ohp { animation: animOhp 2.6s ease-in-out infinite; }
+.anim-pulldown { animation: animPulldown 2.8s ease-in-out infinite; }
+.anim-row { animation: animRow 2.5s ease-in-out infinite; }
+.anim-curl { animation: animCurl 2.4s ease-in-out infinite; }
+.anim-stride { animation: animStride 0.85s ease-in-out infinite; }
+.anim-punch { animation: animPunch 1.35s ease-in-out infinite; }
+.anim-bag { animation: animBag 1.35s ease-in-out infinite; }
+.anim-legraise { animation: animLegRaise 2.8s ease-in-out infinite; }
+
+.all-members-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.member-stat-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s;
+}
+
+.member-stat-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.member-stat-card.is-me {
+  border-color: rgba(252, 76, 2, 0.45);
+}
+
+.member-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.member-mini-cell {
+  background: var(--bg-input);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.sync-pill:hover { border-color: var(--accent); }
+
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-soft);
+}
+
+.sync-dot.connected { background: var(--ring-ex-bright); }
+.sync-dot.syncing { background: var(--accent); }
+.sync-dot.error { background: var(--rose); }
+
 @media (max-width: 720px) {
   .hr-zones-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

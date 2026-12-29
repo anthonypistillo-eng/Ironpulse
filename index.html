@@ -21,7 +21,11 @@
         <div class="brand-sub">Fitness Club</div>
       </div>
     </div>
-    <div class="flex-row" style="gap:7px;">
+    <div class="flex-row" style="gap:6px;">
+      <button type="button" class="sync-pill" id="mobileSyncBtn" title="Cloud sync status" style="padding:5px 8px;">
+        <span class="sync-dot" id="mobileSyncDot"></span>
+        <span id="mobileSyncLabel">Local</span>
+      </button>
       <button type="button" class="mobile-user-pill" id="mobileUserPill" aria-label="Switch user">
         <span class="avatar avatar-sm" id="mobileUserAvatar" style="background:#fc4c02;">U</span>
         <span id="mobileUserName">You</span>
@@ -79,6 +83,10 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button type="button" class="sync-pill" id="sidebarSyncBtn" style="width:100%; justify-content:space-between;">
+          <span class="flex-row" style="gap:7px;"><span class="sync-dot" id="sidebarSyncDot"></span><span id="sidebarSyncLabel">Local Only</span></span>
+          <span class="text-xs text-muted">Sync</span>
+        </button>
         <div class="sidebar-goal-mini" id="sidebarGoalMini">
           <strong>Weight Loss</strong>
           <span class="text-muted">Set goal target</span>
@@ -89,6 +97,14 @@
 
     <!-- Main Content -->
     <main class="main-area">
+      <!-- Demo Mode Banner (shown whenever 3-member sample data is active) -->
+      <div class="demo-mode-banner" id="demoModeBanner">
+        <div>
+          <strong>Demo Mode Active:</strong> You are viewing the 3-member sample data (Alex, Jordan &amp; Taylor). Cloud sync is paused while in demo mode.
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="exitDemoBtn">Exit Demo &amp; Switch to My Real Data</button>
+      </div>
+
       <!-- ==================== VIEW: SUMMARY / DASHBOARD ==================== -->
       <section id="view-dashboard" class="view active">
         <div class="page-header">
@@ -97,11 +113,31 @@
             <p class="page-subtitle" id="dashSubtitle">Track your activity rings, health stats, and club competition.</p>
           </div>
           <div class="header-actions">
+            <div class="segmented" role="group" aria-label="Stats view scope">
+              <button type="button" class="seg-btn active" data-scope="mine">My Stats</button>
+              <button type="button" class="seg-btn" data-scope="all">All Members</button>
+            </div>
             <button type="button" class="btn btn-secondary" id="dashDemoBtn">Load Club Demo</button>
             <button type="button" class="btn btn-secondary" data-jump="stats">+ Log Stats</button>
             <button type="button" class="btn btn-primary" data-jump="workout">+ Record Workout</button>
           </div>
         </div>
+
+        <!-- All Members Overview Panel (visible when toggled to "All Members") -->
+        <div id="dashAllMembersPanel" style="display:none;" class="mb-16">
+          <div class="card mb-16">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">All Members — Live Stats Overview</h2>
+                <div class="card-meta">Side-by-side comparison across everyone in your club (click any card for details)</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" data-scope="mine">Back to My Stats</button>
+            </div>
+            <div class="all-members-grid" id="dashAllMembersGrid"></div>
+          </div>
+        </div>
+
+        <div id="dashMyStatsPanel">
 
         <!-- Hero Row: Apple Fitness Rings + Mini Club Leaderboard -->
         <div class="grid grid-2-1 mb-16">
@@ -244,6 +280,7 @@
           </div>
           <div class="workout-ex-chips" id="dashNextChips"></div>
         </div>
+        </div><!-- /#dashMyStatsPanel -->
       </section>
 
       <!-- ==================== VIEW: COMPETE / LEADERBOARD ==================== -->
@@ -395,7 +432,10 @@
             </div>
             <div class="field" style="justify-content: flex-end;">
               <label>&nbsp;</label>
-              <button type="button" class="btn btn-secondary" id="addLibraryExBtn">+ Add Selected Exercise</button>
+              <div class="flex-row" style="gap:7px;">
+                <button type="button" class="btn btn-secondary" id="addLibraryExBtn" style="flex:1;">+ Add Exercise</button>
+                <button type="button" class="btn btn-ghost" id="previewLibraryExBtn" title="Watch animated form guide">Demo ▶</button>
+              </div>
             </div>
             <div class="field">
               <label for="customExName">Or Add Custom Exercise</label>
@@ -416,9 +456,43 @@
         <div class="page-header">
           <div>
             <h1 class="page-title">Body, Steps &amp; Vitals</h1>
-            <p class="page-subtitle">Log weight, daily steps, blood pressure, heart rate zones, or import Samsung / Google Health exports.</p>
+            <p class="page-subtitle" id="statsSubtitle">Log weight, daily steps, blood pressure, heart rate zones, or sync Samsung / Google Health.</p>
+          </div>
+          <div class="header-actions">
+            <div class="segmented" role="group" aria-label="Stats view scope">
+              <button type="button" class="seg-btn active" data-scope="mine">My Stats</button>
+              <button type="button" class="seg-btn" data-scope="all">All Members</button>
+            </div>
           </div>
         </div>
+
+        <!-- Android Health Connect Automatic Sync Banner -->
+        <div class="hc-banner mb-16" id="nativeHealthBanner">
+          <div>
+            <div style="font-weight:800; font-size:0.95rem;" id="hcBannerTitle">Android Health Connect (Samsung &amp; Google Health)</div>
+            <div class="text-xs text-muted" id="hcBannerDesc">Checking device capabilities...</div>
+          </div>
+          <div class="flex-row" style="gap:8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="hcConnectBtn" style="display:none;">Connect Health Connect</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="hcSyncNowBtn" style="display:none;">Sync Steps &amp; HR Now</button>
+          </div>
+        </div>
+
+        <!-- All Members Vitals Comparison Panel (shown in All Members mode) -->
+        <div id="statsAllMembersPanel" style="display:none;" class="mb-16">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">All Members — Vitals &amp; Steps Snapshot</h2>
+                <div class="card-meta">Respects each member's weight visibility setting</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" data-scope="mine">Switch to My Stats</button>
+            </div>
+            <div class="all-members-grid" id="statsAllMembersGrid"></div>
+          </div>
+        </div>
+
+        <div id="statsMyPersonalTools">
 
         <!-- Quick Today's Steps Bar -->
         <div class="quick-step-bar mb-16">
@@ -606,15 +680,17 @@
         </div>
 
         <!-- History Table -->
+        </div><!-- /#statsMyPersonalTools -->
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">Logged Measurements</h2>
+            <h2 class="card-title" id="statsTableTitle">Logged Measurements</h2>
             <span class="card-meta" id="statsCountLabel">0 entries</span>
           </div>
           <div class="data-table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
+                  <th id="statsMemberColHead" style="display:none;">Member</th>
                   <th>Date</th>
                   <th>Weight</th>
                   <th>Steps</th>
@@ -739,8 +815,14 @@
       <section id="view-history" class="view">
         <div class="page-header">
           <div>
-            <h1 class="page-title">History &amp; Profile</h1>
-            <p class="page-subtitle">Review past workouts, adjust your profile settings, and transfer backups across devices.</p>
+            <h1 class="page-title">History, Profile &amp; Cloud Sync</h1>
+            <p class="page-subtitle">Review completed workouts, connect Supabase Cloud Sync for live Desktop &amp; Android updates, or manage backups.</p>
+          </div>
+          <div class="header-actions">
+            <div class="segmented" role="group" aria-label="History view scope">
+              <button type="button" class="seg-btn active" data-scope="mine">My Workouts</button>
+              <button type="button" class="seg-btn" data-scope="all">All Members</button>
+            </div>
           </div>
         </div>
 
@@ -748,8 +830,8 @@
           <div>
             <div class="card mb-16">
               <div class="card-header">
-                <h2 class="card-title">Completed Workouts</h2>
-                <input type="search" id="historySearch" placeholder="Filter by title or exercise..." style="max-width: 240px; min-height: 36px; padding: 6px 10px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 9px;" />
+                <h2 class="card-title" id="historyListTitle">Completed Workouts</h2>
+                <input type="search" id="historySearch" placeholder="Filter by member, title, or exercise..." style="max-width: 250px; min-height: 36px; padding: 6px 10px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 9px;" />
               </div>
               <div id="workoutHistoryList"></div>
             </div>
@@ -799,6 +881,45 @@
                 </label>
                 <button type="submit" class="btn btn-primary" style="width: 100%;">Save Profile</button>
               </form>
+            </div>
+
+            <!-- Live Cloud Sync (Supabase) -->
+            <div class="card mb-16">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Live Cloud Sync (Desktop ↔ Android)</h2>
+                  <div class="card-meta" id="cloudSyncStatusMeta">Not connected — running locally</div>
+                </div>
+                <span class="badge badge-neutral" id="cloudSyncBadge">Local</span>
+              </div>
+              <form id="cloudSyncForm">
+                <div class="field mb-12">
+                  <label for="cloudUrl">Supabase Project URL</label>
+                  <input type="url" id="cloudUrl" placeholder="https://xxxxx.supabase.co" />
+                </div>
+                <div class="field mb-12">
+                  <label for="cloudAnonKey">Supabase Anon Public Key</label>
+                  <input type="password" id="cloudAnonKey" placeholder="eyJhbGciOi..." />
+                </div>
+                <div class="field mb-12">
+                  <label for="cloudClubCode">Club / Family Sync Code</label>
+                  <input type="text" id="cloudClubCode" value="my-home-gym" placeholder="e.g., my-home-gym" />
+                  <span class="field-hint">Use the exact same code on Desktop, Android, and family members' phones</span>
+                </div>
+                <div class="flex-row mb-12">
+                  <button type="button" class="btn btn-secondary btn-sm" id="cloudTestBtn">Test</button>
+                  <button type="submit" class="btn btn-primary btn-sm" style="flex:1;">Save &amp; Sync Now</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="cloudDisconnectBtn">Disable</button>
+                </div>
+              </form>
+              <div style="border-top:1px solid var(--border); padding-top:12px;">
+                <div class="text-xs text-muted mb-12" style="margin-bottom:6px;"><strong>Quick-Link Another Phone:</strong> Copy your setup code on PC, then paste it on Android!</div>
+                <div class="flex-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="cloudCopyCodeBtn">Copy Setup Code</button>
+                  <input type="text" id="cloudPasteCodeInput" placeholder="Paste setup code..." style="flex:1; min-width:120px; min-height:34px; padding:5px 9px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); font-size:0.8rem;" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="cloudApplyCodeBtn">Apply</button>
+                </div>
+              </div>
             </div>
 
             <!-- Desktop <-> Android Sync & Data Management -->
@@ -956,11 +1077,52 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: EXERCISE FORM DEMO ==================== -->
+  <div class="modal-backdrop" id="exerciseDemoModal" role="dialog" aria-modal="true" aria-labelledby="demoExTitle">
+    <div class="modal-card">
+      <div class="flex-between mb-12">
+        <div>
+          <span class="badge badge-accent" id="demoExPattern">Form Guide</span>
+          <h2 class="card-title mt-12" id="demoExTitle" style="margin-top:6px;">Exercise Name</h2>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="exerciseDemoModal">&times; Close</button>
+      </div>
+
+      <div class="demo-stage" id="demoStage">
+        <div id="demoSvgMount"></div>
+      </div>
+
+      <div class="flex-between mb-12">
+        <span class="badge badge-info" id="demoExTempo">Tempo</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="demoPauseBtn">Pause Animation</button>
+      </div>
+
+      <div id="demoExCueBox" class="pace-banner good mb-12 text-sm" style="display:none;"></div>
+
+      <div class="mb-12">
+        <div class="text-xs text-muted" style="font-weight:800; text-transform:uppercase; letter-spacing:0.06em;">How to Execute</div>
+        <ol class="demo-steps-list" id="demoStepsList"></ol>
+      </div>
+
+      <div class="pace-banner warn mb-16 text-xs">
+        <strong>Avoid:</strong> <span id="demoAvoidText"></span>
+      </div>
+
+      <div class="flex-between">
+        <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" id="demoYoutubeLink">Watch Video Guide (YouTube) ↗</a>
+        <button type="button" class="btn btn-primary btn-sm" data-close-modal="exerciseDemoModal">Got It</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js" defer></script>
   <script src="./charts.js" defer></script>
   <script src="./health_import.js" defer></script>
+  <script src="./cloud_sync.js" defer></script>
+  <script src="./native_health.js" defer></script>
+  <script src="./exercise_demos.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>
