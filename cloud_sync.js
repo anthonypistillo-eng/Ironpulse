@@ -56,12 +56,17 @@ window.IronPulseCloudSync = (() => {
   }
 
   function headers(cfg, extra = {}) {
-    return {
+    const base = {
       apikey: cfg.anonKey,
-      Authorization: `Bearer ${cfg.anonKey}`,
       'Content-Type': 'application/json',
       ...extra
     };
+    // New Supabase publishable keys (sb_publishable_...) are NOT JWTs and must only be sent in `apikey`.
+    // Legacy JWT anon keys (eyJ...) should also be sent in Authorization: Bearer.
+    if (cfg.anonKey && cfg.anonKey.startsWith('eyJ')) {
+      base.Authorization = `Bearer ${cfg.anonKey}`;
+    }
+    return base;
   }
 
   // Merge two arrays of items by id (or date for stats) without losing entries from either device
