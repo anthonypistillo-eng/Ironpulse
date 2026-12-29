@@ -437,7 +437,9 @@ window.IronPulseHealthImport = (() => {
     records.forEach((rec) => {
       const existing = user.stats.find((s) => s.date === rec.date);
       if (existing) {
-        if (rec.steps != null) existing.steps = Math.max(existing.steps || 0, rec.steps);
+        if (rec.steps != null) {
+          existing.steps = rec.authoritative ? rec.steps : Math.max(existing.steps || 0, rec.steps);
+        }
         if (rec.rhr != null) existing.rhr = rec.rhr;
         if (rec.avgHr != null) existing.avgHr = rec.avgHr;
         if (rec.maxHr != null) existing.maxHr = rec.maxHr;
