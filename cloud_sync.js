@@ -80,28 +80,48 @@ window.IronPulseCloudSync = (() => {
     return base;
   }
 
-  // Merge two arrays of items by id (or date for stats) without losing entries from either device
+  // Merge two arrays of stats cleanly without duplicating same-day Health Connect rows
   function mergeStats(localStats = [], remoteStats = []) {
-    const byKey = new Map();
-    const keyOf = (s) => s.id || `${s.date}_${s.weight || ''}_${s.steps || ''}`;
-
-    remoteStats.forEach((s) => byKey.set(keyOf(s), { ...s }));
+    const byId = new Map();
+    remoteStats.forEach((s) => { if (s) byId.set(s.id || `${s.date}_${s.weight || ''}_${s.steps || ''}`, { ...s }); });
     localStats.forEach((s) => {
-      const k = keyOf(s);
-      if (byKey.has(k)) {
-        const r = byKey.get(k);
-        byKey.set(k, {
+      if (!s) return;
+      const k = s.id || `${s.date}_${s.weight || ''}_${s.steps || ''}`;
+      if (byId.has(k)) {
+        const r = byId.get(k);
+        byId.set(k, {
           ...r,
           ...s,
-          steps: Math.max(Number(r.steps) || 0, Number(s.steps) || 0) || s.steps || r.steps || null
+          steps: s.authoritative ? s.steps : Math.max(Number(r.steps) || 0, Number(s.steps) || 0) || s.steps || r.steps || null
         });
       } else {
-        byKey.set(k, { ...s });
+        byId.set(k, { ...s });
       }
     });
 
-    // Also collapse duplicate same-day auto-imported step rows gently while preserving distinct weigh-ins
-    return Array.from(byKey.values()).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    // Deduplicate multiple same-day auto-synced entries cleanly (keep richest entry per date for auto rows)
+    const all = Array.from(byId.values());
+    const byDateAuto = new Map();
+    const finalList = [];
+    all.forEach((s) => {
+      const isAuto = s.source === 'health_connect' || s.source === 'google_health' || s.source === 'samsung_health';
+      if (isAuto && s.date && !s.weight && !s.systolic && !s.notes?.includes('weigh')) {
+        const prev = byDateAuto.get(s.date);
+        if (!prev) {
+          byDateAuto.set(s.date, s);
+          finalList.push(s);
+        } else {
+          prev.steps = Math.max(Number(prev.steps) || 0, Number(s.steps) || 0) || prev.steps || s.steps;
+          prev.rhr = prev.rhr || s.rhr;
+          prev.avgHr = prev.avgHr || s.avgHr;
+          prev.maxHr = prev.maxHr || s.maxHr;
+        }
+      } else {
+        finalList.push(s);
+      }
+    });
+
+    return finalList.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   }
 
   function mergeWorkouts(localW = [], remoteW = []) {
@@ -127,8 +147,11 @@ window.IronPulseCloudSync = (() => {
       if (loc && rem) {
         const locTs = Number(loc.updatedAt) || 0;
         const remTs = Number(rem.updatedAt) || 0;
-        const newerProfile = remTs > locTs ? rem.profile : loc.profile;
-        const newerProgram = remTs > locTs ? (rem.program || loc.program) : (loc.program || rem.program);
+        const locIsEmptyDefault =
+          locTs === 0 && (loc.stats || []).length === 0 && (loc.workouts || []).length === 0 && loc.profile?.name === 'You';
+        const useRemote = locIsEmptyDefault || remTs > locTs;
+        const newerProfile = useRemote ? rem.profile : loc.profile;
+        const newerProgram = useRemote ? (rem.program || loc.program) : (loc.program || rem.program);
         mergedUsers.push({
           ...rem,
           ...loc,

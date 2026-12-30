@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const STORAGE_KEY_V2 = 'ironpulse_state_v2';
   const STORAGE_KEY_V1 = 'ironpulse_state_v1';
   const REAL_BACKUP_KEY = 'ironpulse_real_backup_v2';
+  const HC_OWNER_KEY = 'ironpulse_hc_owner_user_v1';
 
   const todayISO = () => Data.localISO();
   let viewScope = 'mine'; // 'mine' | 'all'
@@ -21,7 +22,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function getDefaultState() {
     const ownedEquipment = Data.EQUIPMENT_LIST.filter((e) => e.defaultOwned).map((e) => e.id);
-    const defaultUser = Data.createUser({ id: 'usr_primary', name: 'You', color: '#fc4c02' }, ownedEquipment);
+    const uniqueId = `usr_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    const defaultUser = Data.createUser({ id: uniqueId, name: 'You', color: '#fc4c02' }, ownedEquipment);
+    defaultUser.isFreshPlaceholder = true;
     return {
       version: 2,
       theme: 'light',
@@ -29,6 +32,28 @@ document.addEventListener('DOMContentLoaded', () => {
       users: [defaultUser],
       activeUserId: defaultUser.id
     };
+  }
+
+  function isFreshEmptyDevice(st = state) {
+    return (
+      (st.users || []).length === 1 &&
+      (st.users[0].stats || []).length === 0 &&
+      (st.users[0].workouts || []).length === 0 &&
+      (st.users[0].isFreshPlaceholder || st.users[0].profile?.name === 'You')
+    );
+  }
+
+  function getHealthConnectOwner() {
+    const savedId = localStorage.getItem(HC_OWNER_KEY);
+    if (savedId) {
+      const found = state.users.find((u) => u.id === savedId);
+      if (found) return found;
+    }
+    return getActiveUser();
+  }
+
+  function setHealthConnectOwner(userId) {
+    if (userId) localStorage.setItem(HC_OWNER_KEY, userId);
   }
 
   function loadState() {
@@ -1417,6 +1442,29 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('cloudAnonKey').value = decoded.anonKey;
     document.getElementById('cloudClubCode').value = decoded.clubCode;
     inp.value = '';
+
+    // If this is a brand-new phone joining an existing club, pull remote members directly
+    // so we don't push a blank "You" placeholder, then ask who is using this device!
+    if (isFreshEmptyDevice(state)) {
+      updateCloudStatusUI('syncing', 'Joining club...');
+      const pulled = await CloudSync.pull(decoded);
+      if (pulled.ok && !pulled.empty && Array.isArray(pulled.data?.users) && pulled.data.users.length > 0) {
+        state = {
+          ...getDefaultState(),
+          ...pulled.data,
+          isDemoMode: false,
+          activeUserId: pulled.data.users[0].id,
+          lastCloudSyncAt: pulled.updatedAt
+        };
+        saveState(true);
+        updateCloudStatusUI('synced');
+        renderAll();
+        openUserSwitcher(null);
+        showToast('Joined club! Select your profile (or add yourself below).');
+        return;
+      }
+    }
+
     await runCloudSync(false);
   });
 
@@ -1432,16 +1480,16 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!silent) showToast(res.diagnostic || 'Health Connect returned 0 records in the last 14 days.');
       return;
     }
-    const user = getActiveUser();
+    const hcUser = getHealthConnectOwner();
     const { added, updated } = HealthImport.mergeIntoUser(
-      user,
+      hcUser,
       res.records,
       Data.calcBMI,
-      getTotalHeightInches(user)
+      getTotalHeightInches(hcUser)
     );
     saveState();
     renderAll();
-    if (!silent) showToast(`Health Connect synced! (${added} new days, ${updated} updated)`);
+    if (!silent) showToast(`Health Connect synced to ${hcUser.profile.name}! (${added} new, ${updated} updated)`);
   }
 
   function renderNativeHealthBanner() {
@@ -1454,12 +1502,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (NativeHealth && NativeHealth.isNativeAndroid()) {
       const linked = NativeHealth.isAutoSyncEnabled();
       const diag = NativeHealth.getLastDiagnostic ? NativeHealth.getLastDiagnostic() : '';
+      const hcOwner = getHealthConnectOwner();
       titleEl.textContent = linked
-        ? 'Android Health Connect — Auto-Sync Active'
+        ? `Health Connect Active → Syncing to ${hcOwner.profile.name}`
         : 'Connect Android Health Connect (Samsung & Google)';
       descEl.textContent = linked
-        ? diag || 'Automatically pulls Steps, Heart Rate & Weight from Health Connect when you open the app.'
-        : 'Grant one-time permission to automatically pull daily steps, heart rate & weight from Health Connect.';
+        ? diag || `Automatically pulls this phone's Steps, Heart Rate & Weight into ${hcOwner.profile.name}'s profile.`
+        : `Grant one-time permission to sync this phone's steps & heart rate into ${hcOwner.profile.name}'s profile.`;
       if (connBtn) {
         connBtn.style.display = 'inline-flex';
         connBtn.textContent = linked ? 'Permissions' : 'Connect Health Connect';
@@ -1476,6 +1525,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('hcConnectBtn')?.addEventListener('click', async () => {
     if (!NativeHealth) return;
+    const active = getActiveUser();
+    setHealthConnectOwner(active.id);
     const res = await NativeHealth.requestPermissions();
     showToast(res.message);
     renderNativeHealthBanner();
