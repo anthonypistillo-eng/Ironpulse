@@ -23,7 +23,8 @@ if (fs.existsSync(manifestPath)) {
     'android.permission.health.READ_HEART_RATE',
     'android.permission.health.READ_RESTING_HEART_RATE',
     'android.permission.health.READ_WEIGHT',
-    'android.permission.health.READ_BLOOD_PRESSURE'
+    'android.permission.health.READ_BLOOD_PRESSURE',
+    'android.permission.health.READ_EXERCISE'
   ];
 
   const permBlock = permissions
