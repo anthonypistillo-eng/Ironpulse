@@ -346,108 +346,98 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW: LOG WORKOUT ==================== -->
+      <!-- ==================== VIEW: WORKOUT LAUNCHER & SPORT LOGGER ==================== -->
       <section id="view-workout" class="view">
         <div class="page-header">
           <div>
-            <h1 class="page-title">Record Workout</h1>
-            <p class="page-subtitle">Time your session, log sets/reps or cardio rounds, and post to your club feed.</p>
+            <h1 class="page-title">Start Workout or Log Sport</h1>
+            <p class="page-subtitle">Launch a focused full-screen guided gym session or log any sport like soccer, running, or cycling.</p>
           </div>
           <div class="header-actions">
-            <select id="loadProgramDaySelect" class="btn btn-secondary" aria-label="Load planned workout day">
-              <option value="">Load from Program Day...</option>
-            </select>
-            <button type="button" class="btn btn-primary" id="saveWorkoutBtn">Save Workout</button>
+            <button type="button" class="btn btn-secondary" id="startEmptyWorkoutBtn">+ Empty Gym Session</button>
           </div>
         </div>
 
-        <!-- Live Session & Rest Timer -->
-        <div class="timer-bar">
-          <div>
-            <div class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;">Session Timer</div>
-            <div class="timer-display num" id="workoutTimerDisplay">00:00:00</div>
-          </div>
-          <div class="flex-row">
-            <button type="button" class="btn btn-primary btn-sm" id="timerStartPauseBtn">Start Timer</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="timerResetBtn">Reset</button>
-            <span class="rest-pill num" id="restTimerPill">Rest: Ready</span>
-            <button type="button" class="btn btn-secondary btn-sm rest-trigger" data-seconds="60">60s</button>
-            <button type="button" class="btn btn-secondary btn-sm rest-trigger" data-seconds="90">90s</button>
-            <button type="button" class="btn btn-secondary btn-sm rest-trigger" data-seconds="120">120s</button>
-          </div>
-        </div>
-
-        <!-- Session Details Form -->
-        <div class="card mb-16">
-          <div class="form-grid">
-            <div class="field">
-              <label for="wkDate">Date</label>
-              <input type="date" id="wkDate" />
-            </div>
-            <div class="field">
-              <label for="wkTitle">Workout Name</label>
-              <input type="text" id="wkTitle" placeholder="e.g., Upper Body + Heavy Bag" />
-            </div>
-            <div class="field">
-              <label for="wkDuration">Duration (minutes)</label>
-              <input type="number" id="wkDuration" min="1" max="360" placeholder="45" />
-            </div>
-            <div class="field">
-              <label for="wkRpe">Effort / RPE (1–10)</label>
-              <input type="number" id="wkRpe" min="1" max="10" value="7" />
-            </div>
-            <div class="field">
-              <label for="wkCalories">Est. Calories (optional)</label>
-              <input type="number" id="wkCalories" min="0" max="3000" placeholder="e.g., 420" />
-            </div>
-            <div class="field">
-              <label for="wkAvgHr">Avg HR bpm (optional)</label>
-              <input type="number" id="wkAvgHr" min="45" max="220" placeholder="e.g., 138" />
-            </div>
-            <div class="field">
-              <label for="wkMaxHr">Max HR bpm (optional)</label>
-              <input type="number" id="wkMaxHr" min="55" max="230" placeholder="e.g., 168" />
-            </div>
-          </div>
-          <div class="field mt-12">
-            <label for="wkNotes">Workout Notes</label>
-            <textarea id="wkNotes" placeholder="How did energy feel? Any PRs, treadmill speed/incline, or adjustments?"></textarea>
-          </div>
-        </div>
-
-        <!-- Add Exercise Controls -->
-        <div class="card mb-16">
-          <div class="card-header">
+        <!-- Hero Launcher: Next Scheduled Workout from Program -->
+        <div class="card launcher-hero mb-16">
+          <div class="flex-between">
             <div>
-              <h2 class="card-title">Exercises Performed</h2>
-              <div class="card-meta" id="wkSummaryMeta">0 exercises • 0 sets completed</div>
+              <span class="badge badge-accent">Recommended Today</span>
+              <h2 class="card-title mt-12" id="launcherNextTitle" style="font-size:1.25rem; margin-top:8px;">—</h2>
+              <div class="text-sm text-muted" id="launcherNextMeta">—</div>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="clearWorkoutDraftBtn">Clear Exercises</button>
+            <button type="button" class="btn btn-primary" id="launcherStartNextBtn" style="min-height:48px; padding:12px 22px; font-size:0.96rem;">▶ Start Workout</button>
           </div>
+          <div class="workout-ex-chips" id="launcherNextChips"></div>
+        </div>
 
-          <div class="form-grid mb-16">
-            <div class="field">
-              <label for="exercisePicker">Add from Home Gym Library</label>
-              <select id="exercisePicker"></select>
-            </div>
-            <div class="field" style="justify-content: flex-end;">
-              <label>&nbsp;</label>
-              <div class="flex-row" style="gap:7px;">
-                <button type="button" class="btn btn-secondary" id="addLibraryExBtn" style="flex:1;">+ Add Exercise</button>
-                <button type="button" class="btn btn-ghost" id="previewLibraryExBtn" title="Watch animated form guide">Demo ▶</button>
+        <div class="grid grid-2 mb-16">
+          <!-- Launch Any Program Day -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Your Program Days</h2>
+                <div class="card-meta">Tap any day to open the full-screen workout guide</div>
               </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-jump="program">Edit Plan</button>
             </div>
-            <div class="field">
-              <label for="customExName">Or Add Custom Exercise</label>
-              <input type="text" id="customExName" placeholder="e.g., Farmer Carry, Jump Rope" />
-            </div>
-            <div class="field" style="justify-content: flex-end;">
-              <label>&nbsp;</label>
-              <button type="button" class="btn btn-secondary" id="addCustomExBtn">+ Add Custom</button>
-            </div>
+            <div id="launcherProgramDays" class="grid" style="gap:9px;"></div>
           </div>
 
-          <div id="activeExercisesContainer"></div>
+          <!-- Log Standalone Sport / Activity (Soccer, Running, Cycling, etc.) -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Log a Sport or Standalone Activity</h2>
+                <div class="card-meta">Soccer, running, cycling, basketball, or any custom activity</div>
+              </div>
+              <span class="badge badge-info">Auto-syncs w/ Health Connect</span>
+            </div>
+
+            <div class="sport-chip-grid" id="sportChipGrid"></div>
+
+            <form id="quickActivityForm">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="actTitle">Activity Name</label>
+                  <input type="text" id="actTitle" value="Soccer" placeholder="e.g., Indoor Soccer Match" required />
+                </div>
+                <div class="field">
+                  <label for="actDate">Date</label>
+                  <input type="date" id="actDate" required />
+                </div>
+                <div class="field">
+                  <label for="actDuration">Duration (minutes)</label>
+                  <input type="number" id="actDuration" min="1" max="480" value="60" required />
+                </div>
+                <div class="field">
+                  <label for="actDistance">Distance (optional)</label>
+                  <input type="text" id="actDistance" placeholder="e.g., 3.2 mi or 5 km" />
+                </div>
+                <div class="field">
+                  <label for="actCalories">Calories Burned (optional)</label>
+                  <input type="number" id="actCalories" min="0" max="4000" placeholder="e.g., 540" />
+                </div>
+                <div class="field">
+                  <label for="actAvgHr">Avg HR bpm (optional)</label>
+                  <input type="number" id="actAvgHr" min="45" max="220" placeholder="e.g., 148" />
+                </div>
+                <div class="field">
+                  <label for="actMaxHr">Max HR bpm (optional)</label>
+                  <input type="number" id="actMaxHr" min="55" max="230" placeholder="e.g., 179" />
+                </div>
+                <div class="field">
+                  <label for="actRpe">Effort / RPE (1–10)</label>
+                  <input type="number" id="actRpe" min="1" max="10" value="8" />
+                </div>
+              </div>
+              <div class="field mt-12">
+                <label for="actNotes">Notes (optional)</label>
+                <input type="text" id="actNotes" placeholder="Score, field conditions, how legs felt..." />
+              </div>
+              <button type="submit" class="btn btn-primary mt-16" style="width:100%;">Save Activity to Club Feed</button>
+            </form>
+          </div>
         </div>
       </section>
 
@@ -473,6 +463,12 @@
             <div class="text-xs text-muted" id="hcBannerDesc">Checking device capabilities...</div>
           </div>
           <div class="flex-row" style="gap:8px;">
+            <select id="hcSourceSelect" class="btn btn-secondary btn-sm" style="display:none;" aria-label="Health Connect data source">
+              <option value="auto">Source: Auto (Combined)</option>
+              <option value="fitbit">Source: Fitbit Only</option>
+              <option value="samsung">Source: Samsung Health Only</option>
+              <option value="google_fit">Source: Google Fit Only</option>
+            </select>
             <button type="button" class="btn btn-primary btn-sm" id="hcConnectBtn" style="display:none;">Connect Health Connect</button>
             <button type="button" class="btn btn-secondary btn-sm" id="hcSyncNowBtn" style="display:none;">Sync Steps &amp; HR Now</button>
           </div>
@@ -1074,6 +1070,141 @@
           <button type="button" class="btn btn-primary btn-sm" id="mdSwitchBtn">Switch Active Profile</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ==================== FLOATING MINIMIZED WORKOUT RESUME BAR ==================== -->
+  <div class="resume-workout-bar" id="resumeWorkoutBar" role="button" tabindex="0" aria-label="Resume active workout">
+    <div>
+      <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.07em; opacity:0.9; font-weight:700;">Workout In Progress</div>
+      <div style="font-weight:800; font-size:0.94rem;" id="resumeBarTitle">Active Session</div>
+    </div>
+    <div class="flex-row" style="gap:8px;">
+      <span class="num" style="font-weight:800; font-size:1.05rem;" id="resumeBarTimer">00:00:00</span>
+      <span style="background:rgba(255,255,255,0.22); padding:5px 11px; border-radius:999px; font-size:0.78rem; font-weight:800;">Resume ↑</span>
+    </div>
+  </div>
+
+  <!-- ==================== FULL-SCREEN ACTIVE WORKOUT POP-OUT ==================== -->
+  <div class="active-workout-overlay" id="activeWorkoutOverlay" role="dialog" aria-modal="true" aria-label="Active workout session">
+    <div class="aw-header">
+      <div class="aw-top-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="awMinimizeBtn" title="Minimize workout">⌄ Minimize</button>
+        <div style="text-align:center;">
+          <div class="aw-timer-big num" id="workoutTimerDisplay">00:00:00</div>
+          <div class="text-xs text-muted num" id="wkSummaryMeta">0 exercises • 0 sets completed</div>
+        </div>
+        <button type="button" class="btn btn-finish btn-sm" id="awFinishBtn">Finish ✓</button>
+      </div>
+
+      <div class="aw-rest-strip">
+        <div class="flex-row" style="gap:6px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="timerStartPauseBtn">Pause</button>
+          <span class="rest-pill num" id="restTimerPill">Rest: Ready</span>
+          <button type="button" class="btn btn-secondary btn-sm rest-trigger" data-seconds="60">60s</button>
+          <button type="button" class="btn btn-secondary btn-sm rest-trigger" data-seconds="90">90s</button>
+          <button type="button" class="btn btn-secondary btn-sm rest-trigger" data-seconds="120">120s</button>
+        </div>
+        <label class="flex-row text-xs text-muted" style="gap:5px; cursor:pointer;">
+          <input type="checkbox" id="autoRestCheckbox" checked style="width:16px; height:16px; accent-color:var(--accent);" />
+          <span>Auto 60s rest on set ✓</span>
+        </label>
+      </div>
+
+      <div class="progress-track" style="height:6px;">
+        <div class="progress-fill" id="awProgressFill" style="width:0%;"></div>
+      </div>
+    </div>
+
+    <div class="aw-body">
+      <input type="text" class="aw-title-input mb-12" id="wkTitle" placeholder="Workout Name..." aria-label="Workout name" />
+
+      <div id="activeExercisesContainer"></div>
+
+      <!-- Add More Exercises Drawer inside Pop-Out -->
+      <div class="card mt-16">
+        <div class="card-header" style="margin-bottom:10px;">
+          <h3 class="card-title" style="font-size:0.94rem;">+ Add Exercise to This Session</h3>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="exercisePicker">Home Gym Library</label>
+            <select id="exercisePicker"></select>
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <label>&nbsp;</label>
+            <div class="flex-row" style="gap:7px;">
+              <button type="button" class="btn btn-secondary btn-sm" id="addLibraryExBtn" style="flex:1;">+ Add</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="previewLibraryExBtn">Demo ▶</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="customExName">Custom Exercise</label>
+            <input type="text" id="customExName" placeholder="e.g., Farmer Carry, Jump Rope" />
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <label>&nbsp;</label>
+            <button type="button" class="btn btn-secondary btn-sm" id="addCustomExBtn">+ Add Custom</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-20 flex-between">
+        <button type="button" class="btn btn-danger btn-sm" id="awDiscardBtn">Discard Workout</button>
+        <button type="button" class="btn btn-finish" id="awFinishBottomBtn">Finish &amp; Save Workout ✓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: FINISH WORKOUT SUMMARY SHEET ==================== -->
+  <div class="modal-backdrop" id="finishWorkoutModal" role="dialog" aria-modal="true" aria-labelledby="finishModalTitle">
+    <div class="modal-card">
+      <div class="flex-between mb-12">
+        <div>
+          <span class="badge badge-good">Session Complete</span>
+          <h2 class="card-title mt-12" id="finishModalTitle" style="margin-top:6px;">Finish &amp; Post Workout</h2>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="finishWorkoutModal">&times; Back</button>
+      </div>
+
+      <div class="pace-banner good mb-16 num text-sm" id="finishSummaryBanner">0 exercises • 0 sets completed</div>
+
+      <form id="finishWorkoutForm">
+        <div class="form-grid mb-12">
+          <div class="field">
+            <label for="wkDate">Date</label>
+            <input type="date" id="wkDate" required />
+          </div>
+          <div class="field">
+            <label for="wkDuration">Duration (minutes)</label>
+            <input type="number" id="wkDuration" min="1" max="360" required />
+          </div>
+          <div class="field">
+            <label for="wkRpe">Effort / RPE (1–10)</label>
+            <input type="number" id="wkRpe" min="1" max="10" value="8" />
+          </div>
+          <div class="field">
+            <label for="wkCalories">Est. Calories (optional)</label>
+            <input type="number" id="wkCalories" min="0" max="3000" placeholder="e.g., 420" />
+          </div>
+          <div class="field">
+            <label for="wkAvgHr">Avg HR bpm (optional)</label>
+            <input type="number" id="wkAvgHr" min="45" max="220" placeholder="e.g., 138" />
+          </div>
+          <div class="field">
+            <label for="wkMaxHr">Max HR bpm (optional)</label>
+            <input type="number" id="wkMaxHr" min="55" max="230" placeholder="e.g., 168" />
+          </div>
+        </div>
+        <div class="field mb-16">
+          <label for="wkNotes">Workout Notes</label>
+          <textarea id="wkNotes" placeholder="PRs, energy level, treadmill incline/speed, or notes for next time..."></textarea>
+        </div>
+        <div class="flex-between">
+          <button type="button" class="btn btn-secondary" data-close-modal="finishWorkoutModal">Keep Lifting</button>
+          <button type="submit" class="btn btn-primary" id="saveWorkoutBtn">Save &amp; Post to Club</button>
+        </div>
+      </form>
     </div>
   </div>
 

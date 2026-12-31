@@ -7,6 +7,28 @@
 window.IronPulseNativeHealth = (() => {
   const PREF_KEY = 'ironpulse_hc_enabled_v1';
   const DIAG_KEY = 'ironpulse_hc_last_diag_v1';
+  const SOURCE_KEY = 'ironpulse_hc_source_v1';
+
+  const SOURCE_MATCHERS = {
+    fitbit: ['fitbit'],
+    samsung: ['shealth', 'samsung'],
+    google_fit: ['apps.fitness', 'google fit', 'googlefit']
+  };
+
+  function getPreferredSource() {
+    return localStorage.getItem(SOURCE_KEY) || 'auto';
+  }
+
+  function setPreferredSource(src) {
+    localStorage.setItem(SOURCE_KEY, src || 'auto');
+  }
+
+  function sampleMatchesSource(sample, sourceFilter) {
+    if (!sourceFilter || sourceFilter === 'auto') return true;
+    const keys = SOURCE_MATCHERS[sourceFilter] || [sourceFilter.toLowerCase()];
+    const hay = `${sample?.sourceId || ''} ${sample?.sourceName || ''}`.toLowerCase();
+    return keys.some((k) => hay.includes(k));
+  }
 
   function getPlugin() {
     const cap = window.Capacitor;
@@ -58,7 +80,7 @@ window.IronPulseNativeHealth = (() => {
       }
 
       const authRes = await Health.requestAuthorization({
-        read: ['steps', 'heartRate', 'restingHeartRate', 'weight'],
+        read: ['steps', 'heartRate', 'restingHeartRate', 'weight', 'workouts'],
         write: []
       });
 
@@ -90,8 +112,44 @@ window.IronPulseNativeHealth = (() => {
     return isNaN(num) ? null : num;
   }
 
-  async function fetchSingleDaySteps(Health, dayStartISO, dayEndISO, errors) {
-    // Prefer Health Connect's native deduplicated daily aggregate
+  async function fetchSingleDaySteps(Health, dayStartLocal, dayEndLocal, errors, sourceFilter = 'auto', seenSources = new Set()) {
+    const dayStartISO = dayStartLocal.toISOString();
+    const dayEndISO = dayEndLocal.toISOString();
+    const startMs = dayStartLocal.getTime();
+    const endMs = dayEndLocal.getTime();
+
+    // If user chose a specific device/app (e.g., Fitbit Only), filter raw single-day samples strictly to that source
+    if (sourceFilter && sourceFilter !== 'auto') {
+      try {
+        const raw = await Health.readSamples({
+          dataType: 'steps',
+          startDate: dayStartISO,
+          endDate: dayEndISO,
+          limit: 2000
+        });
+        const list = raw?.samples || raw?.results || [];
+        let total = 0;
+        let matchedCount = 0;
+        list.forEach((s) => {
+          const label = s.sourceName || s.sourceId;
+          if (label) seenSources.add(label);
+          if (!sampleMatchesSource(s, sourceFilter)) return;
+          const sMs = new Date(s.startDate || 0).getTime();
+          if (!isNaN(sMs) && sMs > 0 && sMs < startMs) return;
+          const val = extractValue(s);
+          if (val != null && val > 0) {
+            total += val;
+            matchedCount++;
+          }
+        });
+        return { steps: matchedCount > 0 ? Math.round(total) : 0, mode: `${sourceFilter}:${matchedCount}pts` };
+      } catch (e) {
+        errors.push(`steps(${sourceFilter}): ${e?.message || e}`);
+        return { steps: null, mode: 'err' };
+      }
+    }
+
+    // Auto mode: prefer Health Connect's native deduplicated daily aggregate
     try {
       const res = await Health.queryAggregated({
         dataType: 'steps',
@@ -102,18 +160,25 @@ window.IronPulseNativeHealth = (() => {
       });
       const list = res?.samples || res?.results || [];
       if (list.length > 0) {
+        const inWindow = list.filter((s) => {
+          const sMs = new Date(s.startDate || dayStartISO).getTime();
+          const eMs = new Date(s.endDate || s.startDate || dayEndISO).getTime();
+          const mid = (sMs + eMs) / 2;
+          return isNaN(mid) || (mid >= startMs && mid <= endMs);
+        });
+        const useList = inWindow.length > 0 ? inWindow : list;
         let total = 0;
-        list.forEach((s) => {
+        useList.forEach((s) => {
           const val = extractValue(s);
           if (val != null && val > 0) total += val;
         });
-        if (total > 0) return { steps: Math.round(total), mode: 'agg' };
+        if (total > 0) return { steps: Math.round(total), mode: `agg:${useList.length}` };
       }
     } catch (e) {
       errors.push(`stepsAgg: ${e?.message || e}`);
     }
 
-    // Fallback: single-day raw samples (avoids multi-day limit truncation)
+    // Fallback: single-day raw samples deduplicated by source
     try {
       const raw = await Health.readSamples({
         dataType: 'steps',
@@ -123,12 +188,22 @@ window.IronPulseNativeHealth = (() => {
       });
       const list = raw?.samples || raw?.results || [];
       if (list.length > 0) {
-        let total = 0;
+        const totalsBySource = {};
         list.forEach((s) => {
+          const label = s.sourceName || s.sourceId;
+          if (label) seenSources.add(label);
+          const sMs = new Date(s.startDate || 0).getTime();
+          if (!isNaN(sMs) && sMs > 0 && sMs < startMs) return;
           const val = extractValue(s);
-          if (val != null && val > 0) total += val;
+          if (val == null || val <= 0) return;
+          const src = s.sourceId || s.sourceName || 'default';
+          totalsBySource[src] = (totalsBySource[src] || 0) + val;
         });
-        if (total > 0) return { steps: Math.round(total), mode: 'raw' };
+        const sourceTotals = Object.values(totalsBySource);
+        if (sourceTotals.length > 0) {
+          const best = Math.max(...sourceTotals);
+          return { steps: Math.round(best), mode: `raw:${Object.keys(totalsBySource).length}src` };
+        }
       }
     } catch (e) {
       errors.push(`stepsRaw: ${e?.message || e}`);
@@ -137,7 +212,7 @@ window.IronPulseNativeHealth = (() => {
     return { steps: null, mode: 'none' };
   }
 
-  async function fetchSingleDayHeartRate(Health, dayStartISO, dayEndISO, errors) {
+  async function fetchSingleDayHeartRate(Health, dayStartISO, dayEndISO, errors, sourceFilter = 'auto') {
     let rhr = null;
     let avgHr = null;
     let maxHr = null;
@@ -150,14 +225,14 @@ window.IronPulseNativeHealth = (() => {
         endDate: dayEndISO,
         limit: 50
       });
-      const list = rhrRes?.samples || rhrRes?.results || [];
+      const list = (rhrRes?.samples || rhrRes?.results || []).filter((s) => sampleMatchesSource(s, sourceFilter));
       const vals = list.map(extractValue).filter((v) => v != null && v >= 30 && v <= 160);
       if (vals.length > 0) rhr = Math.round(vals[vals.length - 1]);
     } catch {
       // Optional on some devices
     }
 
-    // 2. Try raw heart rate samples for that single day (gives true avg, min & max)
+    // 2. Try raw heart rate samples for that single day
     try {
       const rawHr = await Health.readSamples({
         dataType: 'heartRate',
@@ -165,7 +240,7 @@ window.IronPulseNativeHealth = (() => {
         endDate: dayEndISO,
         limit: 1000
       });
-      const list = rawHr?.samples || rawHr?.results || [];
+      const list = (rawHr?.samples || rawHr?.results || []).filter((s) => sampleMatchesSource(s, sourceFilter));
       const vals = list.map(extractValue).filter((v) => v != null && v >= 30 && v <= 235);
       if (vals.length > 0) {
         avgHr = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
@@ -177,20 +252,22 @@ window.IronPulseNativeHealth = (() => {
       errors.push(`hrRaw: ${e?.message || e}`);
     }
 
-    // 3. Fallback: aggregated average HR
-    try {
-      const aggHr = await Health.queryAggregated({
-        dataType: 'heartRate',
-        startDate: dayStartISO,
-        endDate: dayEndISO,
-        bucket: 'day',
-        aggregation: 'average'
-      });
-      const list = aggHr?.samples || aggHr?.results || [];
-      const vals = list.map(extractValue).filter((v) => v != null && v >= 30 && v <= 235);
-      if (vals.length > 0) avgHr = Math.round(vals[0]);
-    } catch (e) {
-      errors.push(`hrAgg: ${e?.message || e}`);
+    // 3. Fallback: aggregated average HR (only in auto mode)
+    if (!sourceFilter || sourceFilter === 'auto') {
+      try {
+        const aggHr = await Health.queryAggregated({
+          dataType: 'heartRate',
+          startDate: dayStartISO,
+          endDate: dayEndISO,
+          bucket: 'day',
+          aggregation: 'average'
+        });
+        const list = aggHr?.samples || aggHr?.results || [];
+        const vals = list.map(extractValue).filter((v) => v != null && v >= 30 && v <= 235);
+        if (vals.length > 0) avgHr = Math.round(vals[0]);
+      } catch (e) {
+        errors.push(`hrAgg: ${e?.message || e}`);
+      }
     }
 
     return { rhr, avgHr, maxHr };
@@ -217,6 +294,8 @@ window.IronPulseNativeHealth = (() => {
     const now = new Date();
     const records = [];
     const byDate = {};
+    const sourceFilter = getPreferredSource();
+    const seenSources = new Set();
 
     // Query each local calendar day explicitly (0 = today, 1 = yesterday, ..., days-1)
     for (let offset = 0; offset < days; offset++) {
@@ -228,14 +307,15 @@ window.IronPulseNativeHealth = (() => {
       const startISO = startLocal.toISOString();
       const endISO = endLocal.toISOString();
 
-      const stepOut = await fetchSingleDaySteps(Health, startISO, endISO, errors);
-      const hrOut = await fetchSingleDayHeartRate(Health, startISO, endISO, errors);
+      const stepOut = await fetchSingleDaySteps(Health, startLocal, endLocal, errors, sourceFilter, seenSources);
+      const hrOut = await fetchSingleDayHeartRate(Health, startISO, endISO, errors, sourceFilter);
 
       const rec = {
         date: dateStr,
         source: 'health_connect',
         authoritative: true,
         steps: stepOut.steps,
+        stepMode: stepOut.mode,
         rhr: hrOut.rhr,
         avgHr: hrOut.avgHr,
         maxHr: hrOut.maxHr,
@@ -272,6 +352,57 @@ window.IronPulseNativeHealth = (() => {
       errors.push(`weight: ${e?.message || e}`);
     }
 
+    // 4. Recent Workouts / Sports from Health Connect (e.g., Soccer, Running, Cycling, Walking)
+    const syncedWorkouts = [];
+    try {
+      if (typeof Health.queryWorkouts === 'function') {
+        const rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1), 0, 0, 0, 0).toISOString();
+        const wkRes = await Health.queryWorkouts({
+          startDate: rangeStart,
+          endDate: now.toISOString(),
+          limit: 50
+        });
+        const wkList = wkRes?.workouts || wkRes?.samples || [];
+        wkList.forEach((w) => {
+          if (!sampleMatchesSource(w, sourceFilter)) return;
+          const stDt = new Date(w.startDate || 0);
+          if (isNaN(stDt.getTime())) return;
+          const dateStr = formatLocalISO(stDt);
+          const rawDurSec = Number(w.duration);
+          const calcDurSec = w.endDate ? Math.max(60, (new Date(w.endDate).getTime() - stDt.getTime()) / 1000) : 0;
+          const durationMinutes = Math.max(1, Math.round((!isNaN(rawDurSec) && rawDurSec > 0 ? rawDurSec : calcDurSec) / 60));
+          const rawType = String(w.workoutType || w.type || 'other');
+          const prettyType = rawType
+            .replace(/([a-z])([A-Z])/g, '$1 $2')
+            .replace(/[_-]+/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+          const srcLabel = w.sourceName || w.sourceId || 'Health Connect';
+          const kcal = Number(w.totalEnergyBurned ?? w.calories);
+          const distMeters = Number(w.totalDistance ?? w.distance);
+          const distMiles = !isNaN(distMeters) && distMeters > 50 ? Math.round((distMeters / 1609.34) * 100) / 100 : null;
+          const stableKey = w.platformId || w.id || `${dateStr}_${rawType.toLowerCase()}_${durationMinutes}`;
+
+          syncedWorkouts.push({
+            id: `wk_hc_${String(stableKey).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48)}`,
+            date: dateStr,
+            title: w.title || prettyType,
+            activityType: rawType.toLowerCase(),
+            durationMinutes,
+            distance: distMiles ? `${distMiles} mi` : null,
+            rpe: null,
+            calories: !isNaN(kcal) && kcal > 0 ? Math.round(kcal) : null,
+            avgHr: null,
+            maxHr: null,
+            source: 'health_connect',
+            notes: `Auto-synced from ${srcLabel}`,
+            exercises: []
+          });
+        });
+      }
+    } catch (e) {
+      errors.push(`workouts: ${e?.message || e}`);
+    }
+
     Object.values(byDate).forEach((r) => {
       if (r.steps != null || r.rhr != null || r.avgHr != null || r.weight != null) {
         records.push(r);
@@ -283,22 +414,27 @@ window.IronPulseNativeHealth = (() => {
     const yestDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
     const yestKey = formatLocalISO(yestDate);
     const todaySt = byDate[todayKey]?.steps;
+    const todayMode = byDate[todayKey]?.stepMode || 'none';
     const yestSt = byDate[yestKey]?.steps;
 
     const uniqueErrors = Array.from(new Set(errors)).slice(0, 3);
+    const srcNote = seenSources.size > 0 ? ` • Sources: ${Array.from(seenSources).join(', ')}` : '';
+    const wkNote = syncedWorkouts.length > 0 ? ` • ${syncedWorkouts.length} activities` : '';
     const diag =
-      records.length > 0
-        ? `Synced ${records.length} days • Today: ${todaySt != null ? todaySt.toLocaleString() : 0} • Yesterday: ${yestSt != null ? yestSt.toLocaleString() : 0}${uniqueErrors.length ? ` (${uniqueErrors[0]})` : ''}`
+      records.length > 0 || syncedWorkouts.length > 0
+        ? `Synced ${records.length} days • Today: ${todaySt != null ? todaySt.toLocaleString() : 0} (${todayMode}) • Yesterday: ${yestSt != null ? yestSt.toLocaleString() : 0}${wkNote}${srcNote}${uniqueErrors.length ? ` | ${uniqueErrors[0]}` : ''}`
         : `${authSummary ? authSummary + ' • ' : ''}${uniqueErrors.length ? 'Errors: ' + uniqueErrors.join(' | ') : 'Health Connect returned 0 records in last 10 days.'}`;
 
     setLastDiagnostic(diag);
-    return { ok: true, records, diagnostic: diag, errors: uniqueErrors };
+    return { ok: true, records, workouts: syncedWorkouts, diagnostic: diag, errors: uniqueErrors };
   }
 
   return {
     isNativeAndroid,
     isAutoSyncEnabled,
     setAutoSyncEnabled,
+    getPreferredSource,
+    setPreferredSource,
     getLastDiagnostic,
     requestPermissions,
     fetchRecentRecords

@@ -647,9 +647,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ========================================================================
-  // ACTIVE WORKOUT SESSION & TIMERS
+  // ACTIVE WORKOUT POP-OUT SESSION, TIMERS & SPORT LOGGER
   // ========================================================================
   let activeExercises = [];
+  let workoutSessionActive = false;
+  let selectedSportType = 'soccer';
   let timerInterval = null;
   let timerSeconds = 0;
   let timerRunning = false;
@@ -663,36 +665,219 @@ document.addEventListener('DOMContentLoaded', () => {
     return [h, m, s].map((v) => String(v).padStart(2, '0')).join(':');
   }
 
+  function startSessionStopwatch() {
+    if (timerRunning) return;
+    timerRunning = true;
+    timerInterval = setInterval(() => {
+      timerSeconds += 1;
+      updateTimerDisplay();
+    }, 1000);
+    updateTimerDisplay();
+  }
+
+  function pauseSessionStopwatch() {
+    clearInterval(timerInterval);
+    timerRunning = false;
+    updateTimerDisplay();
+  }
+
   function updateTimerDisplay() {
+    const formatted = formatHMS(timerSeconds);
     const disp = document.getElementById('workoutTimerDisplay');
+    const resumeTimer = document.getElementById('resumeBarTimer');
     const btn = document.getElementById('timerStartPauseBtn');
-    if (disp) disp.textContent = formatHMS(timerSeconds);
-    if (btn) btn.textContent = timerRunning ? 'Pause Timer' : timerSeconds > 0 ? 'Resume Timer' : 'Start Timer';
+    if (disp) disp.textContent = formatted;
+    if (resumeTimer) resumeTimer.textContent = formatted;
+    if (btn) btn.textContent = timerRunning ? 'Pause' : timerSeconds > 0 ? 'Resume' : 'Start';
+  }
+
+  function openActiveWorkoutOverlay() {
+    workoutSessionActive = true;
+    document.getElementById('activeWorkoutOverlay')?.classList.add('open');
+    document.getElementById('resumeWorkoutBar')?.classList.remove('visible');
+    document.body.style.overflow = 'hidden';
+    if (!timerRunning && timerSeconds === 0) startSessionStopwatch();
+    renderActiveExercises();
+  }
+
+  function minimizeActiveWorkoutOverlay() {
+    document.getElementById('activeWorkoutOverlay')?.classList.remove('open');
+    document.body.style.overflow = '';
+    if (workoutSessionActive) {
+      const title = (document.getElementById('wkTitle')?.value || '').trim() || 'Active Workout';
+      const barTitle = document.getElementById('resumeBarTitle');
+      if (barTitle) barTitle.textContent = title;
+      document.getElementById('resumeWorkoutBar')?.classList.add('visible');
+    }
+  }
+
+  function resetActiveWorkoutSession() {
+    clearInterval(timerInterval);
+    clearInterval(restInterval);
+    timerRunning = false;
+    timerSeconds = 0;
+    restRemaining = 0;
+    workoutSessionActive = false;
+    activeExercises = [];
+    document.getElementById('activeWorkoutOverlay')?.classList.remove('open');
+    document.getElementById('resumeWorkoutBar')?.classList.remove('visible');
+    document.body.style.overflow = '';
+    const pill = document.getElementById('restTimerPill');
+    if (pill) {
+      pill.textContent = 'Rest: Ready';
+      pill.style.borderColor = '';
+    }
+    updateTimerDisplay();
+    renderActiveExercises();
   }
 
   document.getElementById('timerStartPauseBtn')?.addEventListener('click', () => {
-    if (timerRunning) {
-      clearInterval(timerInterval);
-      timerRunning = false;
-    } else {
-      timerRunning = true;
-      timerInterval = setInterval(() => {
-        timerSeconds += 1;
-        updateTimerDisplay();
-        const mins = Math.max(1, Math.round(timerSeconds / 60));
-        const durInput = document.getElementById('wkDuration');
-        if (durInput && timerSeconds % 60 === 0) durInput.value = mins;
-      }, 1000);
-    }
-    updateTimerDisplay();
+    if (timerRunning) pauseSessionStopwatch();
+    else startSessionStopwatch();
   });
 
-  document.getElementById('timerResetBtn')?.addEventListener('click', () => {
-    clearInterval(timerInterval);
-    timerRunning = false;
-    timerSeconds = 0;
-    updateTimerDisplay();
+  document.getElementById('awMinimizeBtn')?.addEventListener('click', minimizeActiveWorkoutOverlay);
+  document.getElementById('resumeWorkoutBar')?.addEventListener('click', openActiveWorkoutOverlay);
+
+  document.getElementById('awDiscardBtn')?.addEventListener('click', () => {
+    if (!confirm('Discard this workout in progress?')) return;
+    resetActiveWorkoutSession();
+    showToast('Workout discarded.');
   });
+
+  function openFinishWorkoutModal() {
+    if (activeExercises.length === 0) {
+      showToast('Add at least one exercise before finishing.');
+      return;
+    }
+    const completedSets = activeExercises.reduce((acc, ex) => acc + ex.sets.filter((s) => s.done).length, 0);
+    const totalSets = activeExercises.reduce((acc, ex) => acc + ex.sets.length, 0);
+    const minsFromTimer = Math.max(1, Math.round(timerSeconds / 60));
+    const title = (document.getElementById('wkTitle')?.value || '').trim() || 'Home Gym Workout';
+
+    document.getElementById('finishModalTitle').textContent = title;
+    document.getElementById('finishSummaryBanner').textContent = `${activeExercises.length} exercises • ${completedSets}/${totalSets} sets checked • ${formatHMS(timerSeconds)} elapsed`;
+    document.getElementById('wkDate').value = todayISO();
+    const durEl = document.getElementById('wkDuration');
+    if (durEl) durEl.value = timerSeconds >= 60 ? minsFromTimer : Number(durEl.value) || 45;
+    openModal('finishWorkoutModal');
+  }
+
+  document.getElementById('awFinishBtn')?.addEventListener('click', openFinishWorkoutModal);
+  document.getElementById('awFinishBottomBtn')?.addEventListener('click', openFinishWorkoutModal);
+
+  document.getElementById('startEmptyWorkoutBtn')?.addEventListener('click', () => {
+    document.getElementById('wkTitle').value = 'Freestyle Home Gym Session';
+    document.getElementById('wkDuration').value = 45;
+    activeExercises = [];
+    openActiveWorkoutOverlay();
+  });
+
+  // Sport / Standalone Activity Quick Logger (Soccer, Running, Cycling, etc.)
+  function renderSportChips() {
+    const grid = document.getElementById('sportChipGrid');
+    if (!grid) return;
+    const sports = Data.ACTIVITY_TYPES.filter((a) => a.id !== 'strength');
+    grid.innerHTML = sports
+      .map(
+        (s) =>
+          `<button type="button" class="sport-chip ${s.id === selectedSportType ? 'active' : ''}" data-sport-chip="${s.id}">${s.emoji} ${escapeHtml(s.label)}</button>`
+      )
+      .join('');
+    grid.querySelectorAll('[data-sport-chip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedSportType = btn.dataset.sportChip;
+        const meta = Data.getActivityMeta(selectedSportType);
+        const titleEl = document.getElementById('actTitle');
+        if (titleEl && meta) titleEl.value = meta.label;
+        renderSportChips();
+      });
+    });
+  }
+
+  document.getElementById('quickActivityForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const user = getActiveUser();
+    const title = (document.getElementById('actTitle').value || '').trim() || Data.getActivityMeta(selectedSportType).label;
+    const date = document.getElementById('actDate').value || todayISO();
+    const durationMinutes = parseInt(document.getElementById('actDuration').value, 10) || 45;
+    const distance = (document.getElementById('actDistance').value || '').trim() || null;
+    const calories = parseInt(document.getElementById('actCalories').value, 10) || null;
+    const avgHr = parseInt(document.getElementById('actAvgHr').value, 10) || null;
+    const maxHr = parseInt(document.getElementById('actMaxHr').value, 10) || null;
+    const rpe = parseInt(document.getElementById('actRpe').value, 10) || 7;
+    const notes = (document.getElementById('actNotes').value || '').trim();
+
+    user.workouts.unshift({
+      id: `wk_${Date.now()}`,
+      date,
+      title,
+      activityType: selectedSportType,
+      durationMinutes,
+      distance,
+      rpe,
+      calories,
+      avgHr,
+      maxHr,
+      notes,
+      exercises: []
+    });
+    saveState();
+
+    document.getElementById('actDistance').value = '';
+    document.getElementById('actCalories').value = '';
+    document.getElementById('actAvgHr').value = '';
+    document.getElementById('actMaxHr').value = '';
+    document.getElementById('actNotes').value = '';
+    renderAll();
+    showToast(`Logged ${Data.getActivityMeta(selectedSportType).emoji} "${title}" (${durationMinutes} min)!`);
+    switchView('dashboard');
+  });
+
+  function renderWorkoutLauncher() {
+    const user = getActiveUser();
+    const days = user.program?.days || [];
+    const goalMeta = Data.GOALS[user.profile.goal] || Data.GOALS.weight_loss;
+
+    const actDateEl = document.getElementById('actDate');
+    if (actDateEl && !actDateEl.value) actDateEl.value = todayISO();
+    renderSportChips();
+
+    if (days.length > 0) {
+      const nextIdx = user.workouts.length % days.length;
+      const nextDay = days[nextIdx];
+      const titleEl = document.getElementById('launcherNextTitle');
+      const metaEl = document.getElementById('launcherNextMeta');
+      const chipsEl = document.getElementById('launcherNextChips');
+      const startBtn = document.getElementById('launcherStartNextBtn');
+      if (titleEl) titleEl.textContent = `${nextDay.dayLabel}: ${nextDay.title}`;
+      if (metaEl) metaEl.textContent = `~${nextDay.estMinutes} min • ${nextDay.exercises.length} exercises • ${goalMeta.repScheme}`;
+      if (chipsEl) {
+        chipsEl.innerHTML = nextDay.exercises.map((ex) => `<span class="eq-pill">${escapeHtml(ex.name)}</span>`).join('');
+      }
+      if (startBtn) startBtn.onclick = () => loadProgramDayIntoLogger(nextIdx);
+    }
+
+    const listEl = document.getElementById('launcherProgramDays');
+    if (listEl) {
+      listEl.innerHTML = days
+        .map(
+          (d, idx) => `
+        <div class="ring-stat-row" style="padding:11px 13px;">
+          <div style="min-width:0; flex:1;">
+            <div style="font-weight:700; font-size:0.9rem;">${escapeHtml(d.dayLabel)}: ${escapeHtml(d.title)}</div>
+            <div class="text-xs text-muted">${d.exercises.length} exercises • ~${d.estMinutes} min</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-launch-day="${idx}">▶ Start</button>
+        </div>
+      `
+        )
+        .join('');
+      listEl.querySelectorAll('[data-launch-day]').forEach((btn) => {
+        btn.addEventListener('click', () => loadProgramDayIntoLogger(Number(btn.dataset.launchDay)));
+      });
+    }
+  }
 
   function startRestTimer(seconds) {
     clearInterval(restInterval);
@@ -746,17 +931,6 @@ document.addEventListener('DOMContentLoaded', () => {
     picker.innerHTML = html;
   }
 
-  function populateProgramDayDropdown() {
-    const sel = document.getElementById('loadProgramDaySelect');
-    const user = getActiveUser();
-    if (!sel || !user.program) return;
-    let html = '<option value="">Load from Program Day...</option>';
-    user.program.days.forEach((d, i) => {
-      html += `<option value="${i}">${escapeHtml(d.dayLabel)}: ${escapeHtml(d.title)}</option>`;
-    });
-    sel.innerHTML = html;
-  }
-
   function loadProgramDayIntoLogger(dayIndex) {
     const day = getActiveUser().program?.days?.[dayIndex];
     if (!day) return;
@@ -775,6 +949,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       }
       return {
+        exerciseId: ex.exerciseId || ex.id || '',
         name: ex.name,
         equipment: ex.equipment || [],
         type: ex.type || 'strength',
@@ -783,17 +958,9 @@ document.addEventListener('DOMContentLoaded', () => {
       };
     });
 
-    renderActiveExercises();
-    switchView('workout');
-    showToast(`Loaded "${day.title}" into your workout logger.`);
+    openActiveWorkoutOverlay();
+    showToast(`Started "${day.title}"!`);
   }
-
-  document.getElementById('loadProgramDaySelect')?.addEventListener('change', (e) => {
-    if (e.target.value !== '') {
-      loadProgramDayIntoLogger(Number(e.target.value));
-      e.target.value = '';
-    }
-  });
 
   document.getElementById('addLibraryExBtn')?.addEventListener('click', () => {
     const id = document.getElementById('exercisePicker')?.value;
@@ -893,22 +1060,23 @@ document.addEventListener('DOMContentLoaded', () => {
     renderActiveExercises();
   });
 
-  document.getElementById('clearWorkoutDraftBtn')?.addEventListener('click', () => {
-    activeExercises = [];
-    renderActiveExercises();
-  });
+  function updateActiveWorkoutProgress() {
+    const meta = document.getElementById('wkSummaryMeta');
+    const fill = document.getElementById('awProgressFill');
+    const completed = activeExercises.reduce((acc, ex) => acc + ex.sets.filter((s) => s.done).length, 0);
+    const total = activeExercises.reduce((acc, ex) => acc + ex.sets.length, 0);
+    if (meta) meta.textContent = `${activeExercises.length} exercises • ${completed}/${total} sets completed`;
+    if (fill) fill.style.width = `${total > 0 ? Math.round((completed / total) * 100) : 0}%`;
+  }
 
   function renderActiveExercises() {
     const container = document.getElementById('activeExercisesContainer');
-    const meta = document.getElementById('wkSummaryMeta');
     if (!container) return;
 
-    const completedSets = activeExercises.reduce((acc, ex) => acc + ex.sets.filter((s) => s.done).length, 0);
-    const totalSets = activeExercises.reduce((acc, ex) => acc + ex.sets.length, 0);
-    if (meta) meta.textContent = `${activeExercises.length} exercises • ${completedSets}/${totalSets} sets completed`;
+    updateActiveWorkoutProgress();
 
     if (activeExercises.length === 0) {
-      container.innerHTML = `<div class="chart-empty">No exercises added yet. Load a day from your program above or pick from your equipment library.</div>`;
+      container.innerHTML = `<div class="chart-empty">Empty session — add exercises from your Home Gym Library below to begin!</div>`;
       return;
     }
 
@@ -978,9 +1146,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (field === 'done') {
           activeExercises[exIdx].sets[sIdx].done = e.target.checked;
           e.target.closest('tr')?.classList.toggle('set-row-done', e.target.checked);
-          const completed = activeExercises.reduce((acc, ex) => acc + ex.sets.filter((s) => s.done).length, 0);
-          const total = activeExercises.reduce((acc, ex) => acc + ex.sets.length, 0);
-          if (meta) meta.textContent = `${activeExercises.length} exercises • ${completed}/${total} sets completed`;
+          updateActiveWorkoutProgress();
+          const autoRest = document.getElementById('autoRestCheckbox')?.checked;
+          if (e.target.checked && autoRest) startRestTimer(60);
         } else {
           activeExercises[exIdx].sets[sIdx][field] = e.target.value;
         }
@@ -1020,7 +1188,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  document.getElementById('saveWorkoutBtn')?.addEventListener('click', () => {
+  document.getElementById('finishWorkoutForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
     const user = getActiveUser();
     const date = document.getElementById('wkDate').value || todayISO();
     const title = (document.getElementById('wkTitle').value || '').trim() || 'Home Gym Workout';
@@ -1041,6 +1210,7 @@ document.addEventListener('DOMContentLoaded', () => {
       id: `wk_${Date.now()}`,
       date,
       title,
+      activityType: 'strength',
       durationMinutes,
       rpe,
       calories,
@@ -1051,18 +1221,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     saveState();
 
-    clearInterval(timerInterval);
-    timerRunning = false;
-    timerSeconds = 0;
-    updateTimerDisplay();
-    activeExercises = [];
+    closeModal('finishWorkoutModal');
+    resetActiveWorkoutSession();
     document.getElementById('wkTitle').value = '';
     document.getElementById('wkDuration').value = '';
     document.getElementById('wkCalories').value = '';
     document.getElementById('wkAvgHr').value = '';
     document.getElementById('wkMaxHr').value = '';
     document.getElementById('wkNotes').value = '';
-    renderActiveExercises();
 
     showToast(`Saved "${title}" (${durationMinutes} min) to ${user.profile.name}'s log!`);
     switchView('dashboard');
@@ -1476,7 +1642,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!silent) showToast(res.message || 'Could not read Health Connect.');
       return;
     }
-    if (res.records.length === 0) {
+    const hcWorkouts = Array.isArray(res.workouts) ? res.workouts : [];
+    if (res.records.length === 0 && hcWorkouts.length === 0) {
       if (!silent) showToast(res.diagnostic || 'Health Connect returned 0 records in the last 14 days.');
       return;
     }
@@ -1487,9 +1654,25 @@ document.addEventListener('DOMContentLoaded', () => {
       Data.calcBMI,
       getTotalHeightInches(hcUser)
     );
+
+    // Merge auto-synced sports/activities (Soccer, Runs, Rides, etc.) without duplicates
+    let addedWorkouts = 0;
+    hcWorkouts.forEach((hw) => {
+      if (!hcUser.workouts.some((w) => w.id === hw.id)) {
+        hcUser.workouts.push(hw);
+        addedWorkouts++;
+      }
+    });
+    if (addedWorkouts > 0) {
+      hcUser.workouts.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    }
+
     saveState();
     renderAll();
-    if (!silent) showToast(`Health Connect synced to ${hcUser.profile.name}! (${added} new, ${updated} updated)`);
+    if (!silent) {
+      const wkMsg = addedWorkouts > 0 ? `, ${addedWorkouts} activities` : '';
+      showToast(`Health Connect synced to ${hcUser.profile.name}! (${added} new, ${updated} updated${wkMsg})`);
+    }
   }
 
   function renderNativeHealthBanner() {
@@ -1497,6 +1680,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const descEl = document.getElementById('hcBannerDesc');
     const connBtn = document.getElementById('hcConnectBtn');
     const syncBtn = document.getElementById('hcSyncNowBtn');
+    const srcSel = document.getElementById('hcSourceSelect');
     if (!titleEl || !descEl) return;
 
     if (NativeHealth && NativeHealth.isNativeAndroid()) {
@@ -1514,14 +1698,26 @@ document.addEventListener('DOMContentLoaded', () => {
         connBtn.textContent = linked ? 'Permissions' : 'Connect Health Connect';
       }
       if (syncBtn) syncBtn.style.display = linked ? 'inline-flex' : 'none';
+      if (srcSel) {
+        srcSel.style.display = linked ? 'inline-flex' : 'none';
+        if (NativeHealth.getPreferredSource) srcSel.value = NativeHealth.getPreferredSource();
+      }
     } else {
       titleEl.textContent = 'Automatic Health Connect Sync (Android App Feature)';
       descEl.textContent =
         'Running in web browser mode. Install the IronPulse Android APK (built automatically by GitHub Actions) for automatic Samsung & Google Health sync, or use the file importer below.';
       if (connBtn) connBtn.style.display = 'none';
       if (syncBtn) syncBtn.style.display = 'none';
+      if (srcSel) srcSel.style.display = 'none';
     }
   }
+
+  document.getElementById('hcSourceSelect')?.addEventListener('change', async (e) => {
+    if (!NativeHealth || !NativeHealth.setPreferredSource) return;
+    NativeHealth.setPreferredSource(e.target.value);
+    showToast('Health Connect source updated — syncing...');
+    await syncFromAndroidHealthConnect(false);
+  });
 
   document.getElementById('hcConnectBtn')?.addEventListener('click', async () => {
     if (!NativeHealth) return;
@@ -2019,13 +2215,14 @@ document.addEventListener('DOMContentLoaded', () => {
               <strong style="font-size:0.88rem; cursor:pointer;" data-open-member="${user.id}">${escapeHtml(user.profile.name)}</strong>
               <span class="text-xs text-muted num">${escapeHtml(workout.date)}</span>
             </div>
-            <div style="font-weight:700; margin-top:2px;">${escapeHtml(workout.title)}</div>
+            <div style="font-weight:700; margin-top:2px;">${Data.getActivityMeta(workout.activityType).emoji} ${escapeHtml(workout.title)}</div>
             <div class="feed-metrics num">
               <div><div class="feed-metric-lbl">Time</div><div class="feed-metric-val">${workout.durationMinutes} min</div></div>
-              <div><div class="feed-metric-lbl">Exercises</div><div class="feed-metric-val">${(workout.exercises || []).length}</div></div>
+              ${(workout.exercises || []).length > 0 ? `<div><div class="feed-metric-lbl">Exercises</div><div class="feed-metric-val">${workout.exercises.length}</div></div>` : ''}
+              ${workout.distance ? `<div><div class="feed-metric-lbl">Distance</div><div class="feed-metric-val">${escapeHtml(workout.distance)}</div></div>` : ''}
               ${workout.calories ? `<div><div class="feed-metric-lbl">Burn</div><div class="feed-metric-val">${workout.calories} kcal</div></div>` : ''}
               ${workout.avgHr ? `<div><div class="feed-metric-lbl">Avg HR</div><div class="feed-metric-val">${workout.avgHr} bpm</div></div>` : ''}
-              <div><div class="feed-metric-lbl">Effort</div><div class="feed-metric-val">RPE ${workout.rpe || '—'}</div></div>
+              ${workout.rpe ? `<div><div class="feed-metric-lbl">Effort</div><div class="feed-metric-val">RPE ${workout.rpe}</div></div>` : ''}
             </div>
             ${workout.notes ? `<div class="text-xs text-muted" style="margin-top:6px;">${escapeHtml(workout.notes)}</div>` : ''}
           </div>
@@ -2335,17 +2532,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? `<div class="flex-row" style="gap:6px; margin-bottom:4px;"><span class="avatar avatar-sm" style="width:22px;height:22px;font-size:0.65rem;background:${escapeHtml(owner.profile.color || '#fc4c02')};">${escapeHtml(Data.getInitials(owner.profile.name))}</span><strong class="text-xs">${escapeHtml(owner.profile.name)}</strong></div>`
                     : ''
                 }
-                <div style="font-weight:700; font-size:1rem;">${escapeHtml(w.title)}</div>
+                <div style="font-weight:700; font-size:1rem;">${Data.getActivityMeta(w.activityType).emoji} ${escapeHtml(w.title)}</div>
                 <div class="text-xs text-muted num" style="margin-top:3px;">
-                  ${escapeHtml(w.date)} • ${w.durationMinutes} min • ${totalSets} sets • RPE ${w.rpe || '—'}${w.calories ? ` • ~${w.calories} kcal` : ''}${w.avgHr ? ` • HR ${w.avgHr}${w.maxHr ? `/${w.maxHr}` : ''} bpm` : ''}
+                  ${escapeHtml(w.date)} • ${w.durationMinutes} min${totalSets > 0 ? ` • ${totalSets} sets` : ''}${w.distance ? ` • ${escapeHtml(w.distance)}` : ''}${w.rpe ? ` • RPE ${w.rpe}` : ''}${w.calories ? ` • ~${w.calories} kcal` : ''}${w.avgHr ? ` • HR ${w.avgHr}${w.maxHr ? `/${w.maxHr}` : ''} bpm` : ''}
                 </div>
               </div>
               <div class="flex-row">
-                <button type="button" class="btn btn-secondary btn-sm" data-repeat-wk="${owner.id}:${w.id}">Repeat</button>
+                ${(w.exercises || []).length > 0 ? `<button type="button" class="btn btn-secondary btn-sm" data-repeat-wk="${owner.id}:${w.id}">Repeat</button>` : ''}
                 ${owner.id === state.activeUserId ? `<button type="button" class="btn btn-ghost btn-sm" data-delete-wk="${w.id}">Delete</button>` : ''}
               </div>
             </div>
-            <div class="mt-12">${exSummary}</div>
+            ${exSummary ? `<div class="mt-12">${exSummary}</div>` : ''}
             ${w.notes ? `<div class="text-xs text-muted mt-12"><em>Note: ${escapeHtml(w.notes)}</em></div>` : ''}
           </div>
         `;
@@ -2365,9 +2562,8 @@ document.addEventListener('DOMContentLoaded', () => {
           ...ex,
           sets: (ex.sets || []).map((s) => ({ ...s, done: false }))
         }));
-        renderActiveExercises();
-        switchView('workout');
-        showToast(`Loaded "${found.title}" to repeat today.`);
+        openActiveWorkoutOverlay();
+        showToast(`Started "${found.title}"!`);
       });
     });
 
@@ -2387,7 +2583,7 @@ document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
     renderUserChrome();
     populateExercisePicker();
-    populateProgramDayDropdown();
+    renderWorkoutLauncher();
     renderDashboard();
     renderCompeteView();
     renderStatsView();

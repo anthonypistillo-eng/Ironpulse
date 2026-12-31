@@ -1297,11 +1297,50 @@ window.IronPulseData = (() => {
     };
   }
 
+  const ACTIVITY_TYPES = [
+    { id: 'strength', label: 'Strength / Gym', emoji: '🏋️' },
+    { id: 'soccer', label: 'Soccer', emoji: '⚽' },
+    { id: 'running', label: 'Running', emoji: '🏃' },
+    { id: 'walking', label: 'Walking', emoji: '🚶' },
+    { id: 'cycling', label: 'Cycling', emoji: '🚴' },
+    { id: 'boxing', label: 'Boxing / Heavy Bag', emoji: '🥊' },
+    { id: 'basketball', label: 'Basketball', emoji: '🏀' },
+    { id: 'swimming', label: 'Swimming', emoji: '🏊' },
+    { id: 'hiking', label: 'Hiking', emoji: '🥾' },
+    { id: 'hockey', label: 'Hockey', emoji: '🏒' },
+    { id: 'tennis', label: 'Tennis / Pickleball', emoji: '🎾' },
+    { id: 'yoga', label: 'Yoga / Mobility', emoji: '🧘' },
+    { id: 'hiit', label: 'HIIT / Conditioning', emoji: '🔥' },
+    { id: 'other', label: 'Other Sport / Activity', emoji: '🏅' }
+  ];
+
+  function getActivityMeta(typeId) {
+    const raw = String(typeId || 'strength').toLowerCase();
+    const direct = ACTIVITY_TYPES.find((a) => a.id === raw);
+    if (direct) return direct;
+    if (raw.includes('soccer') || raw.includes('football')) return ACTIVITY_TYPES.find((a) => a.id === 'soccer');
+    if (raw.includes('run') || raw.includes('jog')) return ACTIVITY_TYPES.find((a) => a.id === 'running');
+    if (raw.includes('walk')) return ACTIVITY_TYPES.find((a) => a.id === 'walking');
+    if (raw.includes('cycl') || raw.includes('bik')) return ACTIVITY_TYPES.find((a) => a.id === 'cycling');
+    if (raw.includes('box') || raw.includes('martial') || raw.includes('kickbox')) return ACTIVITY_TYPES.find((a) => a.id === 'boxing');
+    if (raw.includes('basket')) return ACTIVITY_TYPES.find((a) => a.id === 'basketball');
+    if (raw.includes('swim')) return ACTIVITY_TYPES.find((a) => a.id === 'swimming');
+    if (raw.includes('hik')) return ACTIVITY_TYPES.find((a) => a.id === 'hiking');
+    if (raw.includes('hockey')) return ACTIVITY_TYPES.find((a) => a.id === 'hockey');
+    if (raw.includes('tennis') || raw.includes('pickle') || raw.includes('racquet')) return ACTIVITY_TYPES.find((a) => a.id === 'tennis');
+    if (raw.includes('yoga') || raw.includes('pilates') || raw.includes('stretch')) return ACTIVITY_TYPES.find((a) => a.id === 'yoga');
+    if (raw.includes('hiit') || raw.includes('interval') || raw.includes('cross')) return ACTIVITY_TYPES.find((a) => a.id === 'hiit');
+    if (raw.includes('strength') || raw.includes('weight') || raw.includes('gym')) return ACTIVITY_TYPES.find((a) => a.id === 'strength');
+    return ACTIVITY_TYPES.find((a) => a.id === 'other');
+  }
+
   return {
     AVATAR_COLORS,
     EQUIPMENT_LIST,
     EXERCISE_LIBRARY,
     GOALS,
+    ACTIVITY_TYPES,
+    getActivityMeta,
     localISO,
     daysAgoISO,
     getInitials,
