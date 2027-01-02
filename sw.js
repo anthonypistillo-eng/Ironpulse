@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironpulse-v20';
+const CACHE_NAME = 'ironpulse-v21';
 const ASSETS = [
   './',
   './index.html',

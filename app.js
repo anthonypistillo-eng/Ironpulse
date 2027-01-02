@@ -1293,12 +1293,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const user = getActiveUser();
     const today = todayISO();
     const clean = Math.max(0, Math.round(Number(newTotal) || 0));
-    const existing = user.stats.find((s) => s.date === today);
-    if (existing) {
-      existing.steps = clean;
+    const nowTs = Date.now();
+    const todayEntries = user.stats.filter((s) => s.date === today);
+    if (todayEntries.length > 0) {
+      // Update all entries for today so manual steps override any earlier synced count consistently
+      todayEntries.forEach((entry) => {
+        entry.steps = clean;
+        entry.source = 'manual';
+        entry.manualStepsOverride = true;
+        entry.updatedAt = nowTs;
+      });
     } else {
       user.stats.push({
-        id: `st_${Date.now()}`,
+        id: `st_${nowTs}`,
         date: today,
         weight: null,
         steps: clean,
@@ -1313,12 +1320,14 @@ document.addEventListener('DOMContentLoaded', () => {
         water: null,
         energy: null,
         source: 'manual',
+        manualStepsOverride: true,
+        updatedAt: nowTs,
         notes: 'Quick step update'
       });
     }
     saveState();
     renderAll();
-    showToast(`Today's steps updated to ${clean.toLocaleString()}!`);
+    showToast(`Today's steps set to ${clean.toLocaleString()} (manual override)!`);
   }
 
   document.getElementById('quickStepsSaveBtn')?.addEventListener('click', () => {
@@ -1477,8 +1486,20 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    const nowTs = Date.now();
+    // If manual steps were entered for this date, keep them authoritative over any earlier synced entry on the same date
+    if (steps != null) {
+      user.stats
+        .filter((s) => s.date === date)
+        .forEach((s) => {
+          s.steps = steps;
+          s.manualStepsOverride = true;
+          s.updatedAt = nowTs;
+        });
+    }
+
     user.stats.push({
-      id: `st_${Date.now()}`,
+      id: `st_${nowTs}`,
       date,
       weight: weightLbs,
       steps,
@@ -1492,6 +1513,9 @@ document.addEventListener('DOMContentLoaded', () => {
       sleep,
       water,
       energy,
+      source: 'manual',
+      manualStepsOverride: steps != null,
+      updatedAt: nowTs,
       notes
     });
 

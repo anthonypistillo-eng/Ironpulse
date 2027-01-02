@@ -294,12 +294,15 @@ window.IronPulseCharts = (() => {
     const today = new Date();
     const days = [];
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const byDate = {};
-    (stats || []).forEach((s) => {
-      if (s.date && s.steps != null && !isNaN(s.steps)) {
-        byDate[s.date] = Math.max(byDate[s.date] || 0, Number(s.steps));
-      }
-    });
+    const byDate = window.IronPulseData?.getStepsByDate
+      ? window.IronPulseData.getStepsByDate(stats)
+      : (() => {
+          const m = {};
+          (stats || []).forEach((s) => {
+            if (s.date && s.steps != null && !isNaN(s.steps)) m[s.date] = Number(s.steps);
+          });
+          return m;
+        })();
 
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);

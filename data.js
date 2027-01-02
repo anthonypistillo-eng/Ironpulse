@@ -862,6 +862,45 @@ window.IronPulseData = (() => {
     };
   }
 
+  function extractEntryTimestamp(entry) {
+    if (entry?.updatedAt) return Number(entry.updatedAt) || 0;
+    const m = String(entry?.id || '').match(/(\d{10,13})/);
+    return m ? Number(m[1]) : 0;
+  }
+
+  function isManualStepEntry(entry) {
+    if (!entry) return false;
+    if (entry.manualStepsOverride) return true;
+    const src = String(entry.source || '').toLowerCase();
+    return src === 'manual' || src === '';
+  }
+
+  // Single source of truth for daily steps across Home, Rings, Compete, and Charts:
+  // Manual entries always override auto-synced data for that calendar date.
+  function getStepsByDate(stats = []) {
+    const grouped = {};
+    (stats || []).forEach((s) => {
+      if (s && s.date && s.steps != null && !isNaN(s.steps)) {
+        if (!grouped[s.date]) grouped[s.date] = [];
+        grouped[s.date].push(s);
+      }
+    });
+
+    const result = {};
+    Object.keys(grouped).forEach((date) => {
+      const list = grouped[date];
+      const manuals = list.filter(isManualStepEntry);
+      if (manuals.length > 0) {
+        manuals.sort((a, b) => extractEntryTimestamp(b) - extractEntryTimestamp(a));
+        result[date] = Number(manuals[0].steps) || 0;
+      } else {
+        list.sort((a, b) => extractEntryTimestamp(b) - extractEntryTimestamp(a));
+        result[date] = Number(list[0].steps) || 0;
+      }
+    });
+    return result;
+  }
+
   // --- Competition & Leaderboard Metrics ---
   function computeUserMetrics(user, windowDays = 7) {
     const today = localISO();
@@ -874,19 +913,12 @@ window.IronPulseData = (() => {
     const workoutsCount = recentWorkouts.length;
     const totalMinutes = recentWorkouts.reduce((sum, w) => sum + (Number(w.durationMinutes) || 0), 0);
 
-    // Steps (supports steps logged inside stats check-ins, ready for Step 2 Health Connect / Samsung CSV)
-    const todayStepsEntry = stats
-      .filter((s) => s.date === today && s.steps != null)
-      .sort((a, b) => (b.id || '').localeCompare(a.id || ''))[0];
-    const todaySteps = todayStepsEntry ? Number(todayStepsEntry.steps) || 0 : 0;
+    // Unified daily steps map (manual overrides synced, consistent everywhere)
+    const allStepsByDate = getStepsByDate(stats);
+    const todaySteps = allStepsByDate[today] || 0;
 
-    const windowStepStats = stats.filter((s) => s.date >= cutoff && s.steps != null && !isNaN(s.steps));
-    // Deduplicate by date (take highest/latest per day)
-    const stepsByDate = {};
-    windowStepStats.forEach((s) => {
-      stepsByDate[s.date] = Math.max(stepsByDate[s.date] || 0, Number(s.steps) || 0);
-    });
-    const stepDays = Object.values(stepsByDate);
+    const windowStepDates = Object.keys(allStepsByDate).filter((d) => d >= cutoff);
+    const stepDays = windowStepDates.map((d) => allStepsByDate[d]);
     const totalSteps = stepDays.reduce((a, b) => a + b, 0);
     const avgDailySteps = stepDays.length > 0 ? Math.round(totalSteps / stepDays.length) : 0;
 
@@ -1499,6 +1531,7 @@ window.IronPulseData = (() => {
     formatWeight,
     analyzeGoalPace,
     createUser,
+    getStepsByDate,
     computeUserMetrics,
     generateProgram,
     createMultiUserDemo
