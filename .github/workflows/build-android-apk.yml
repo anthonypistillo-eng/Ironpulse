@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-android:
-    name: Build Debug APK (with Health Connect)
+    name: Build Android APK (Health Connect + In-Place Updates)
     runs-on: ubuntu-latest
 
     steps:
@@ -28,21 +28,44 @@ jobs:
       - name: Install Capacitor & Health Connect Plugin
         run: npm install
 
-      - name: Package Web Assets & Configure Android Project
+      - name: Package Web Assets & Add Android Platform
         run: |
           npm run build:web
           npx cap add android
+
+      - name: Decode Permanent Signing Key (if configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.IRONPULSE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | tr -d '\n\r ' | base64 --decode > android/app/ironpulse.jks
+            echo "HAS_RELEASE_KEY=true" >> "$GITHUB_ENV"
+            echo "Permanent signing key loaded!"
+          else
+            echo "HAS_RELEASE_KEY=false" >> "$GITHUB_ENV"
+            echo "No permanent signing key secret yet — building standard debug APK."
+          fi
+
+      - name: Patch Health Connect, Orange Icon & Signing Config
+        env:
+          IRONPULSE_KEYSTORE_PASS: ${{ secrets.IRONPULSE_KEYSTORE_PASS }}
+        run: |
           node scripts/patch-android-health.js
           npx cap sync android
 
-      - name: Build Android APK
+      - name: Build Signed APK
+        env:
+          IRONPULSE_KEYSTORE_PASS: ${{ secrets.IRONPULSE_KEYSTORE_PASS }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Copy & Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk IronPulse-Android.apk
+          if [ "$HAS_RELEASE_KEY" = "true" ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../IronPulse-Android.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../IronPulse-Android.apk
+          fi
 
       - name: Upload IronPulse-Android.apk Artifact
         uses: actions/upload-artifact@v4
