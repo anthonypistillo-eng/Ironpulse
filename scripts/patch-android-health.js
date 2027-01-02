@@ -123,3 +123,45 @@ fs.writeFileSync(path.join(drawableV24Dir, 'ic_launcher_foreground.xml'), fgVect
 fs.writeFileSync(path.join(mipmapAnyDir, 'ic_launcher.xml'), adaptiveIconXml, 'utf8');
 fs.writeFileSync(path.join(mipmapAnyDir, 'ic_launcher_round.xml'), adaptiveIconXml, 'utf8');
 console.log('Applied orange IronPulse adaptive launcher icon.');
+
+// 4. Patch android/app/build.gradle for auto-incrementing versionCode & permanent Release Signing (true in-place APK updates)
+const appGradlePath = path.join(ROOT, 'android', 'app', 'build.gradle');
+const keystorePath = path.join(ROOT, 'android', 'app', 'ironpulse.jks');
+const runNumber = parseInt(process.env.GITHUB_RUN_NUMBER || '1', 10) || 1;
+
+if (fs.existsSync(appGradlePath)) {
+  let gradle = fs.readFileSync(appGradlePath, 'utf8');
+
+  // Ensure every build has a strictly higher versionCode so Android allows in-place updates
+  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${runNumber}`);
+  gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "1.0.${runNumber}"`);
+
+  // If permanent keystore was decoded by GitHub Actions, configure release signingConfig
+  if (fs.existsSync(keystorePath) && process.env.IRONPULSE_KEYSTORE_PASS) {
+    if (!gradle.includes('signingConfigs')) {
+      // 1. Add signingConfig inside buildTypes -> release FIRST (before adding signingConfigs.release block)
+      gradle = gradle.replace(
+        /release\s*\{/,
+        `release {\n            signingConfig signingConfigs.release`
+      );
+      // 2. Insert signingConfigs block directly above buildTypes
+      gradle = gradle.replace(
+        'buildTypes {',
+        `signingConfigs {
+        release {
+            storeFile file("ironpulse.jks")
+            storePassword System.getenv("IRONPULSE_KEYSTORE_PASS")
+            keyAlias "ironpulse"
+            keyPassword System.getenv("IRONPULSE_KEYSTORE_PASS")
+        }
+    }
+    buildTypes {`
+      );
+    }
+    console.log(`Configured permanent release signing + versionCode ${runNumber}.`);
+  } else {
+    console.log(`Patched versionCode ${runNumber} (debug fallback — no permanent keystore secret found yet).`);
+  }
+
+  fs.writeFileSync(appGradlePath, gradle, 'utf8');
+}
