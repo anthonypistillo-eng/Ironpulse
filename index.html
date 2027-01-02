@@ -778,16 +778,69 @@
           </div>
         </div>
 
-        <!-- Home Gym Equipment Selector -->
+        <!-- Home Gym Equipment Selector & Add Equipment As You Buy It -->
         <div class="card mb-16">
           <div class="card-header">
             <div>
               <h2 class="card-title">2. Shared Home Gym Equipment</h2>
-              <div class="card-meta">Pre-loaded with your gym — toggle anything on/off and refresh your plan.</div>
+              <div class="card-meta">Includes your Power Rack (1 barbell for Squat &amp; Bench), Weight Bench, Bowflex Dumbbells &amp; more — add new gear anytime as you buy it.</div>
             </div>
-            <span class="badge badge-info" id="eqCountBadge">9 active</span>
+            <span class="badge badge-info" id="eqCountBadge">10 active</span>
           </div>
-          <div class="equipment-grid" id="equipmentGrid"></div>
+
+          <div class="equipment-grid mb-16" id="equipmentGrid"></div>
+
+          <!-- Quick-Add Popular Upgrades -->
+          <div style="border-top:1px solid var(--border); padding-top:16px;" class="mb-16">
+            <div class="text-xs text-muted mb-12" style="margin-bottom:8px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em;">Quick-Add Equipment (Includes Ready-Made Exercises)</div>
+            <div class="sport-chip-grid" id="equipmentPresetChips"></div>
+          </div>
+
+          <!-- Add Custom Equipment + Exercise Form -->
+          <div style="border-top:1px solid var(--border); padding-top:16px;">
+            <div class="text-xs text-muted mb-12" style="margin-bottom:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em;">+ Add Custom Equipment You Just Bought</div>
+            <form id="addEquipmentForm">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="newEqName">Equipment Name</label>
+                  <input type="text" id="newEqName" placeholder="e.g., Landmine Attachment, Battle Ropes" required />
+                </div>
+                <div class="field">
+                  <label for="newEqCategory">Category</label>
+                  <select id="newEqCategory">
+                    <option value="Strength">Strength</option>
+                    <option value="Cardio">Cardio</option>
+                    <option value="Conditioning">Conditioning</option>
+                    <option value="Core & Mobility">Core &amp; Mobility</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="newEqExName">Primary Exercise to Add (optional)</label>
+                  <input type="text" id="newEqExName" placeholder="e.g., Landmine Press, Battle Rope Waves" />
+                </div>
+                <div class="field">
+                  <label for="newEqPattern">Workout Slot / Pattern</label>
+                  <select id="newEqPattern">
+                    <option value="upper_push">Upper Push (Chest / Shoulders)</option>
+                    <option value="upper_pull">Upper Pull (Back / Rear Delts)</option>
+                    <option value="lower_push">Lower Push (Squat / Quads)</option>
+                    <option value="lower_hinge">Lower Hinge (Hamstrings / Glutes)</option>
+                    <option value="arms">Arms (Biceps / Triceps)</option>
+                    <option value="core">Core &amp; Abs</option>
+                    <option value="cardio">Cardio (Steady / Incline)</option>
+                    <option value="conditioning">Conditioning / HIIT</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field mt-12">
+                <label for="newEqCue">Description or Form Cue (optional)</label>
+                <input type="text" id="newEqCue" placeholder="e.g., Keep core braced and press smoothly at an angle." />
+              </div>
+              <div class="mt-12">
+                <button type="submit" class="btn btn-primary btn-sm">+ Add Equipment &amp; Incorporate Into Program</button>
+              </div>
+            </form>
+          </div>
         </div>
 
         <!-- Generated Program Output -->
@@ -888,20 +941,24 @@
                 </div>
                 <span class="badge badge-neutral" id="cloudSyncBadge">Local</span>
               </div>
-              <form id="cloudSyncForm">
+              <form id="cloudSyncForm" novalidate>
                 <div class="field mb-12">
                   <label for="cloudUrl">Supabase Project URL</label>
-                  <input type="url" id="cloudUrl" placeholder="https://xxxxx.supabase.co" />
+                  <input type="text" id="cloudUrl" placeholder="https://xxxxx.supabase.co" autocomplete="off" />
                 </div>
                 <div class="field mb-12">
                   <label for="cloudAnonKey">Supabase Publishable Key (or Legacy Anon Key)</label>
-                  <input type="password" id="cloudAnonKey" placeholder="sb_publishable_... or eyJhbGciOi..." />
+                  <div class="flex-row" style="gap:6px; flex-wrap:nowrap;">
+                    <input type="password" id="cloudAnonKey" placeholder="sb_publishable_... or eyJhbGciOi..." autocomplete="off" style="flex:1;" />
+                    <button type="button" class="btn btn-secondary btn-sm" id="cloudToggleKeyBtn" style="min-height:42px;">Show</button>
+                  </div>
                 </div>
                 <div class="field mb-12">
                   <label for="cloudClubCode">Club / Family Sync Code</label>
                   <input type="text" id="cloudClubCode" value="my-home-gym" placeholder="e.g., my-home-gym" />
                   <span class="field-hint">Use the exact same code on Desktop, Android, and family members' phones</span>
                 </div>
+                <div id="cloudSyncFeedback" class="pace-banner neutral mb-12 text-xs" style="display:none;"></div>
                 <div class="flex-row mb-12">
                   <button type="button" class="btn btn-secondary btn-sm" id="cloudTestBtn">Test</button>
                   <button type="submit" class="btn btn-primary btn-sm" style="flex:1;">Save &amp; Sync Now</button>
@@ -909,12 +966,13 @@
                 </div>
               </form>
               <div style="border-top:1px solid var(--border); padding-top:12px;">
-                <div class="text-xs text-muted mb-12" style="margin-bottom:6px;"><strong>Quick-Link Another Phone:</strong> Copy your setup code on PC, then paste it on Android!</div>
-                <div class="flex-row">
-                  <button type="button" class="btn btn-secondary btn-sm" id="cloudCopyCodeBtn">Copy Setup Code</button>
+                <div class="text-xs text-muted mb-12" style="margin-bottom:6px;"><strong>Quick-Link Another Phone:</strong> Generate &amp; copy your setup code on one device, then paste it on another!</div>
+                <div class="flex-row mb-12">
+                  <button type="button" class="btn btn-secondary btn-sm" id="cloudCopyCodeBtn">Generate &amp; Copy Setup Code</button>
                   <input type="text" id="cloudPasteCodeInput" placeholder="Paste setup code..." style="flex:1; min-width:120px; min-height:34px; padding:5px 9px; border-radius:8px; border:1px solid var(--border); background:var(--bg-input); font-size:0.8rem;" />
                   <button type="button" class="btn btn-secondary btn-sm" id="cloudApplyCodeBtn">Apply</button>
                 </div>
+                <textarea id="cloudGeneratedCodeBox" readonly rows="2" style="display:none; width:100%; font-size:0.75rem; font-family:monospace; background:var(--bg-input); border:1px solid var(--border-strong); border-radius:8px; padding:8px; word-break:break-all;" aria-label="Generated cloud setup code"></textarea>
               </div>
             </div>
 

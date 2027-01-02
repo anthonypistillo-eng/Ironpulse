@@ -1,7 +1,7 @@
 /* ==========================================================================
-   IronPulse — Native Android Health Connect Bridge (@capgo/capacitor-health)
-   Queries local midnight-to-midnight per day so daily totals match Health
-   Connect exactly without UTC shifts or sample-limit truncation.
+   IronPulse — Native Android Health Connect Bridge (@capgo/capacitor-health v7)
+   Uses readSamples() & queryWorkouts() per local calendar day with per-source
+   filtering (Fitbit, Samsung Health, Google Fit, or Auto deduplicated).
    ========================================================================== */
 
 window.IronPulseNativeHealth = (() => {
@@ -11,7 +11,7 @@ window.IronPulseNativeHealth = (() => {
 
   const SOURCE_MATCHERS = {
     fitbit: ['fitbit'],
-    samsung: ['shealth', 'samsung'],
+    samsung: ['shealth', 'samsung', 'sec.android'],
     google_fit: ['apps.fitness', 'google fit', 'googlefit']
   };
 
@@ -27,6 +27,8 @@ window.IronPulseNativeHealth = (() => {
     if (!sourceFilter || sourceFilter === 'auto') return true;
     const keys = SOURCE_MATCHERS[sourceFilter] || [sourceFilter.toLowerCase()];
     const hay = `${sample?.sourceId || ''} ${sample?.sourceName || ''}`.toLowerCase();
+    // If plugin returned blank source metadata, allow in auto only; in filtered mode match strictly
+    if (!hay.trim()) return false;
     return keys.some((k) => hay.includes(k));
   }
 
@@ -62,6 +64,22 @@ window.IronPulseNativeHealth = (() => {
     const m = String(date.getMonth() + 1).padStart(2, '0');
     const d = String(date.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
+  }
+
+  function extractValue(sample) {
+    if (!sample || typeof sample !== 'object') return null;
+    const v = sample.value ?? sample.count ?? sample.bpm ?? sample.sum ?? sample.average;
+    const num = Number(v);
+    return isNaN(num) ? null : num;
+  }
+
+  // Check if a sample belongs to the target local day using midpoint (handles Samsung midnight-aligned records cleanly)
+  function belongsToLocalDay(sample, startMs, endMs) {
+    const sMs = sample?.startDate ? new Date(sample.startDate).getTime() : NaN;
+    const eMs = sample?.endDate ? new Date(sample.endDate).getTime() : sMs;
+    if (isNaN(sMs)) return true;
+    const mid = isNaN(eMs) ? sMs : (sMs + eMs) / 2;
+    return mid >= startMs && mid <= endMs;
   }
 
   async function requestPermissions() {
@@ -104,170 +122,100 @@ window.IronPulseNativeHealth = (() => {
     }
   }
 
-  // Extract numeric value flexibly from any plugin sample shape
-  function extractValue(sample) {
-    if (!sample || typeof sample !== 'object') return null;
-    const v = sample.value ?? sample.sum ?? sample.count ?? sample.average ?? sample.bpm ?? sample.values?.sum ?? sample.values?.average;
-    const num = Number(v);
-    return isNaN(num) ? null : num;
-  }
-
   async function fetchSingleDaySteps(Health, dayStartLocal, dayEndLocal, errors, sourceFilter = 'auto', seenSources = new Set()) {
     const dayStartISO = dayStartLocal.toISOString();
     const dayEndISO = dayEndLocal.toISOString();
     const startMs = dayStartLocal.getTime();
     const endMs = dayEndLocal.getTime();
 
-    // If user chose a specific device/app (e.g., Fitbit Only), filter raw single-day samples strictly to that source
-    if (sourceFilter && sourceFilter !== 'auto') {
-      try {
-        const raw = await Health.readSamples({
-          dataType: 'steps',
-          startDate: dayStartISO,
-          endDate: dayEndISO,
-          limit: 2000
-        });
-        const list = raw?.samples || raw?.results || [];
-        let total = 0;
-        let matchedCount = 0;
-        list.forEach((s) => {
-          const label = s.sourceName || s.sourceId;
-          if (label) seenSources.add(label);
-          if (!sampleMatchesSource(s, sourceFilter)) return;
-          const sMs = new Date(s.startDate || 0).getTime();
-          if (!isNaN(sMs) && sMs > 0 && sMs < startMs) return;
-          const val = extractValue(s);
-          if (val != null && val > 0) {
-            total += val;
-            matchedCount++;
-          }
-        });
-        return { steps: matchedCount > 0 ? Math.round(total) : 0, mode: `${sourceFilter}:${matchedCount}pts` };
-      } catch (e) {
-        errors.push(`steps(${sourceFilter}): ${e?.message || e}`);
-        return { steps: null, mode: 'err' };
-      }
-    }
-
-    // Auto mode: prefer Health Connect's native deduplicated daily aggregate
-    try {
-      const res = await Health.queryAggregated({
-        dataType: 'steps',
-        startDate: dayStartISO,
-        endDate: dayEndISO,
-        bucket: 'day',
-        aggregation: 'sum'
-      });
-      const list = res?.samples || res?.results || [];
-      if (list.length > 0) {
-        const inWindow = list.filter((s) => {
-          const sMs = new Date(s.startDate || dayStartISO).getTime();
-          const eMs = new Date(s.endDate || s.startDate || dayEndISO).getTime();
-          const mid = (sMs + eMs) / 2;
-          return isNaN(mid) || (mid >= startMs && mid <= endMs);
-        });
-        const useList = inWindow.length > 0 ? inWindow : list;
-        let total = 0;
-        useList.forEach((s) => {
-          const val = extractValue(s);
-          if (val != null && val > 0) total += val;
-        });
-        if (total > 0) return { steps: Math.round(total), mode: `agg:${useList.length}` };
-      }
-    } catch (e) {
-      errors.push(`stepsAgg: ${e?.message || e}`);
-    }
-
-    // Fallback: single-day raw samples deduplicated by source
     try {
       const raw = await Health.readSamples({
         dataType: 'steps',
         startDate: dayStartISO,
         endDate: dayEndISO,
-        limit: 2000
+        limit: 2000,
+        ascending: false
       });
       const list = raw?.samples || raw?.results || [];
-      if (list.length > 0) {
-        const totalsBySource = {};
-        list.forEach((s) => {
-          const label = s.sourceName || s.sourceId;
-          if (label) seenSources.add(label);
-          const sMs = new Date(s.startDate || 0).getTime();
-          if (!isNaN(sMs) && sMs > 0 && sMs < startMs) return;
-          const val = extractValue(s);
-          if (val == null || val <= 0) return;
-          const src = s.sourceId || s.sourceName || 'default';
-          totalsBySource[src] = (totalsBySource[src] || 0) + val;
-        });
-        const sourceTotals = Object.values(totalsBySource);
-        if (sourceTotals.length > 0) {
-          const best = Math.max(...sourceTotals);
-          return { steps: Math.round(best), mode: `raw:${Object.keys(totalsBySource).length}src` };
-        }
-      }
-    } catch (e) {
-      errors.push(`stepsRaw: ${e?.message || e}`);
-    }
+      if (list.length === 0) return { steps: null, mode: '0pts' };
 
-    return { steps: null, mode: 'none' };
+      const totalsBySource = {};
+      let matchedCount = 0;
+
+      list.forEach((s) => {
+        const label = s.sourceName || s.sourceId || 'Health Connect';
+        if (label) seenSources.add(label);
+        if (!belongsToLocalDay(s, startMs, endMs)) return;
+        if (!sampleMatchesSource(s, sourceFilter)) return;
+        const val = extractValue(s);
+        if (val == null || val <= 0) return;
+        const srcKey = s.sourceId || s.sourceName || 'default';
+        totalsBySource[srcKey] = (totalsBySource[srcKey] || 0) + val;
+        matchedCount++;
+      });
+
+      const sourceTotals = Object.values(totalsBySource);
+      if (sourceTotals.length === 0) {
+        return { steps: sourceFilter === 'auto' ? null : 0, mode: `${sourceFilter}:0/${list.length}pts` };
+      }
+
+      // Take highest single source in auto mode to avoid double-counting (e.g. Fitbit + S25)
+      const best = Math.max(...sourceTotals);
+      const tag = sourceFilter === 'auto' ? `auto:${matchedCount}pts` : `${sourceFilter}:${matchedCount}pts`;
+      return { steps: Math.round(best), mode: tag };
+    } catch (e) {
+      errors.push(`steps: ${e?.message || e}`);
+      return { steps: null, mode: 'err' };
+    }
   }
 
-  async function fetchSingleDayHeartRate(Health, dayStartISO, dayEndISO, errors, sourceFilter = 'auto') {
+  async function fetchSingleDayHeartRate(Health, dayStartLocal, dayEndLocal, errors, sourceFilter = 'auto') {
+    const dayStartISO = dayStartLocal.toISOString();
+    const dayEndISO = dayEndLocal.toISOString();
+    const startMs = dayStartLocal.getTime();
+    const endMs = dayEndLocal.getTime();
     let rhr = null;
     let avgHr = null;
     let maxHr = null;
 
-    // 1. Check dedicated restingHeartRate
+    // 1. Dedicated restingHeartRate (if available)
     try {
       const rhrRes = await Health.readSamples({
         dataType: 'restingHeartRate',
         startDate: dayStartISO,
         endDate: dayEndISO,
-        limit: 50
+        limit: 50,
+        ascending: false
       });
-      const list = (rhrRes?.samples || rhrRes?.results || []).filter((s) => sampleMatchesSource(s, sourceFilter));
+      const list = (rhrRes?.samples || rhrRes?.results || []).filter(
+        (s) => belongsToLocalDay(s, startMs, endMs) && sampleMatchesSource(s, sourceFilter)
+      );
       const vals = list.map(extractValue).filter((v) => v != null && v >= 30 && v <= 160);
-      if (vals.length > 0) rhr = Math.round(vals[vals.length - 1]);
+      if (vals.length > 0) rhr = Math.round(vals[0]);
     } catch {
       // Optional on some devices
     }
 
-    // 2. Try raw heart rate samples for that single day
+    // 2. Heart rate samples for this single day
     try {
       const rawHr = await Health.readSamples({
         dataType: 'heartRate',
         startDate: dayStartISO,
         endDate: dayEndISO,
-        limit: 1000
+        limit: 1000,
+        ascending: false
       });
-      const list = (rawHr?.samples || rawHr?.results || []).filter((s) => sampleMatchesSource(s, sourceFilter));
+      const list = (rawHr?.samples || rawHr?.results || []).filter(
+        (s) => belongsToLocalDay(s, startMs, endMs) && sampleMatchesSource(s, sourceFilter)
+      );
       const vals = list.map(extractValue).filter((v) => v != null && v >= 30 && v <= 235);
       if (vals.length > 0) {
         avgHr = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
         if (!rhr) rhr = Math.round(Math.min(...vals));
         maxHr = Math.round(Math.max(...vals));
-        return { rhr, avgHr, maxHr };
       }
     } catch (e) {
-      errors.push(`hrRaw: ${e?.message || e}`);
-    }
-
-    // 3. Fallback: aggregated average HR (only in auto mode)
-    if (!sourceFilter || sourceFilter === 'auto') {
-      try {
-        const aggHr = await Health.queryAggregated({
-          dataType: 'heartRate',
-          startDate: dayStartISO,
-          endDate: dayEndISO,
-          bucket: 'day',
-          aggregation: 'average'
-        });
-        const list = aggHr?.samples || aggHr?.results || [];
-        const vals = list.map(extractValue).filter((v) => v != null && v >= 30 && v <= 235);
-        if (vals.length > 0) avgHr = Math.round(vals[0]);
-      } catch (e) {
-        errors.push(`hrAgg: ${e?.message || e}`);
-      }
+      errors.push(`hr: ${e?.message || e}`);
     }
 
     return { rhr, avgHr, maxHr };
@@ -275,7 +223,7 @@ window.IronPulseNativeHealth = (() => {
 
   async function fetchRecentRecords(days = 10) {
     const Health = getPlugin();
-    if (!Health) return { ok: false, records: [], message: 'Not running in native Android app.' };
+    if (!Health) return { ok: false, records: [], workouts: [], message: 'Not running in native Android app.' };
 
     const errors = [];
     let authSummary = '';
@@ -297,20 +245,16 @@ window.IronPulseNativeHealth = (() => {
     const sourceFilter = getPreferredSource();
     const seenSources = new Set();
 
-    // Query each local calendar day explicitly (0 = today, 1 = yesterday, ..., days-1)
     for (let offset = 0; offset < days; offset++) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
       const dateStr = formatLocalISO(d);
       const startLocal = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
       const endLocal = offset === 0 ? now : new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
 
-      const startISO = startLocal.toISOString();
-      const endISO = endLocal.toISOString();
-
       const stepOut = await fetchSingleDaySteps(Health, startLocal, endLocal, errors, sourceFilter, seenSources);
-      const hrOut = await fetchSingleDayHeartRate(Health, startISO, endISO, errors, sourceFilter);
+      const hrOut = await fetchSingleDayHeartRate(Health, startLocal, endLocal, errors, sourceFilter);
 
-      const rec = {
+      byDate[dateStr] = {
         date: dateStr,
         source: 'health_connect',
         authoritative: true,
@@ -325,17 +269,17 @@ window.IronPulseNativeHealth = (() => {
         diastolic: null,
         sleep: null
       };
-      byDate[dateStr] = rec;
     }
 
-    // Weight over full window (few samples total)
+    // Weight samples
     try {
       const rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1), 0, 0, 0, 0).toISOString();
       const wtRes = await Health.readSamples({
         dataType: 'weight',
         startDate: rangeStart,
         endDate: now.toISOString(),
-        limit: 100
+        limit: 100,
+        ascending: false
       });
       const list = wtRes?.samples || wtRes?.results || [];
       list.forEach((s) => {
@@ -352,7 +296,7 @@ window.IronPulseNativeHealth = (() => {
       errors.push(`weight: ${e?.message || e}`);
     }
 
-    // 4. Recent Workouts / Sports from Health Connect (e.g., Soccer, Running, Cycling, Walking)
+    // Workouts / Sports (Soccer, Running, Cycling, Walking, etc.)
     const syncedWorkouts = [];
     try {
       if (typeof Health.queryWorkouts === 'function') {

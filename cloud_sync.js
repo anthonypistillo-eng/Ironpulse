@@ -6,8 +6,11 @@ window.IronPulseCloudSync = (() => {
   const CFG_KEY = 'ironpulse_cloud_cfg_v1';
 
   function normalizeBaseUrl(rawUrl) {
-    const trimmed = String(rawUrl || '').trim();
+    let trimmed = String(rawUrl || '').trim();
     if (!trimmed) return '';
+    if (!/^https?:\/\//i.test(trimmed)) {
+      trimmed = `https://${trimmed}`;
+    }
     try {
       const u = new URL(trimmed);
       return `${u.protocol}//${u.host}`;
@@ -172,9 +175,18 @@ window.IronPulseCloudSync = (() => {
       ? localState.activeUserId
       : mergedUsers[0].id;
 
+    const mergeById = (a = [], b = []) => {
+      const m = new Map();
+      (b || []).forEach((x) => { if (x && x.id) m.set(x.id, x); });
+      (a || []).forEach((x) => { if (x && x.id) m.set(x.id, x); });
+      return Array.from(m.values());
+    };
+
     return {
       ...localState,
       ownedEquipment: Array.from(new Set([...(localState.ownedEquipment || []), ...(remoteState.ownedEquipment || [])])),
+      customEquipment: mergeById(localState.customEquipment, remoteState.customEquipment),
+      customExercises: mergeById(localState.customExercises, remoteState.customExercises),
       deletedUserIds: Array.from(deletedIds),
       users: mergedUsers,
       activeUserId,

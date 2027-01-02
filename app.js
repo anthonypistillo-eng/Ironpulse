@@ -29,6 +29,9 @@ document.addEventListener('DOMContentLoaded', () => {
       version: 2,
       theme: 'light',
       ownedEquipment,
+      customEquipment: [],
+      customExercises: [],
+      benchMigrated: true,
       users: [defaultUser],
       activeUserId: defaultUser.id
     };
@@ -63,12 +66,34 @@ document.addEventListener('DOMContentLoaded', () => {
         const parsed = JSON.parse(rawV2);
         const def = getDefaultState();
         const users = Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : def.users;
-        const owned = Array.isArray(parsed.ownedEquipment) ? parsed.ownedEquipment : def.ownedEquipment;
+        let owned = Array.isArray(parsed.ownedEquipment) ? [...parsed.ownedEquipment] : def.ownedEquipment;
+        const customEquipment = Array.isArray(parsed.customEquipment) ? parsed.customEquipment : [];
+        const customExercises = Array.isArray(parsed.customExercises) ? parsed.customExercises : [];
+
+        // One-time migration: add Weight Bench to existing profiles & replace removed barbell moves (RDL/OHP/Row/Rack Pull)
+        let benchMigrated = Boolean(parsed.benchMigrated);
+        if (!benchMigrated) {
+          if (!owned.includes('weight_bench')) owned.push('weight_bench');
+          const removedIds = new Set(['barbell_rdl', 'barbell_ohp', 'barbell_bent_row', 'rack_pulls', 'barbell_bench_or_floor_press']);
+          users.forEach((u) => {
+            const hasOldBarbell = (u.program?.days || []).some((d) =>
+              (d.exercises || []).some((ex) => removedIds.has(ex.exerciseId))
+            );
+            if (hasOldBarbell || !u.program) {
+              u.program = Data.generateProgram(u.profile, owned, customExercises);
+            }
+          });
+          benchMigrated = true;
+        }
+
         const activeUserId = users.some((u) => u.id === parsed.activeUserId) ? parsed.activeUserId : users[0].id;
         return {
           ...def,
           ...parsed,
           ownedEquipment: owned,
+          customEquipment,
+          customExercises,
+          benchMigrated,
           users,
           activeUserId
         };
@@ -173,10 +198,28 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function showCloudFeedback(tone, msg) {
+    const box = document.getElementById('cloudSyncFeedback');
+    if (!box) return;
+    if (!msg) {
+      box.style.display = 'none';
+      return;
+    }
+    box.className = `pace-banner ${tone} mb-12 text-xs`;
+    box.textContent = msg;
+    box.style.display = 'block';
+  }
+
   async function runCloudSync(silent = false) {
-    if (!CloudSync || cloudSyncInFlight) return;
+    if (!CloudSync) {
+      showCloudFeedback('danger', 'Cloud sync module (cloud_sync.js) failed to load.');
+      return;
+    }
+    if (cloudSyncInFlight) return;
     if (isCurrentlyDemoState(state)) {
-      if (!silent) showToast('Exit Demo Mode first before syncing to Cloud.');
+      const msg = 'Demo Mode is active — click "Exit Demo & Switch to My Real Data" at the top of the screen before syncing to Cloud.';
+      showCloudFeedback('warn', msg);
+      if (!silent) showToast(msg);
       return;
     }
     const cfg = CloudSync.loadConfig();
@@ -186,20 +229,26 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     cloudSyncInFlight = true;
     updateCloudStatusUI('syncing');
+    if (!silent) showCloudFeedback('neutral', `Syncing club "${cfg.clubCode}" with ${cfg.url}...`);
     try {
       const res = await CloudSync.sync(state, cfg);
       if (res.ok) {
         state = res.state;
         saveState(true);
         updateCloudStatusUI('synced');
+        showCloudFeedback('good', `Synced successfully with club "${cfg.clubCode}"!`);
         renderAll();
         if (!silent) showToast('Synced with Cloud!');
       } else {
-        updateCloudStatusUI('error', res.error || 'Sync failed — check Supabase settings');
-        if (!silent) showToast(`Cloud sync error: ${res.error || 'check settings'}`);
+        const errTxt = res.error || 'Sync failed — check Supabase URL, Key & SQL grants.';
+        updateCloudStatusUI('error', errTxt);
+        showCloudFeedback('danger', `Sync failed: ${errTxt}`);
+        if (!silent) showToast(`Cloud sync error: ${errTxt}`);
       }
     } catch (err) {
-      updateCloudStatusUI('error', err.message || 'Network unavailable');
+      const errTxt = err.message || 'Network unavailable';
+      updateCloudStatusUI('error', errTxt);
+      showCloudFeedback('danger', `Network error: ${errTxt}`);
       if (!silent) showToast('Cloud sync offline — saved locally.');
     } finally {
       cloudSyncInFlight = false;
@@ -284,7 +333,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function eqLabel(id) {
-    const found = Data.EQUIPMENT_LIST.find((e) => e.id === id);
+    const all = Data.getAllEquipment(state.customEquipment);
+    const found = all.find((e) => e.id === id);
     return found ? found.name : id;
   }
 
@@ -912,8 +962,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const picker = document.getElementById('exercisePicker');
     if (!picker) return;
     const owned = state.ownedEquipment;
-    const matched = Data.EXERCISE_LIBRARY.filter((ex) => ex.equipment.every((e) => owned.includes(e)));
-    const others = Data.EXERCISE_LIBRARY.filter((ex) => !ex.equipment.every((e) => owned.includes(e)));
+    const allEx = Data.getAllExercises(state.customExercises);
+    const matched = allEx.filter((ex) => ex.equipment.every((e) => owned.includes(e)));
+    const others = allEx.filter((ex) => !ex.equipment.every((e) => owned.includes(e)));
 
     let html = '<optgroup label="Matches Your Home Gym">';
     matched.forEach((ex) => {
@@ -964,7 +1015,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('addLibraryExBtn')?.addEventListener('click', () => {
     const id = document.getElementById('exercisePicker')?.value;
-    const ex = Data.EXERCISE_LIBRARY.find((e) => e.id === id);
+    const ex = Data.getAllExercises(state.customExercises).find((e) => e.id === id);
     if (!ex) return;
     activeExercises.push({
       exerciseId: ex.id,
@@ -987,9 +1038,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function openExerciseDemo(exerciseObj) {
     if (!Demos) return;
+    const allEx = Data.getAllExercises(state.customExercises);
     const libMatch =
-      Data.EXERCISE_LIBRARY.find((e) => e.id === (exerciseObj.exerciseId || exerciseObj.id)) ||
-      Data.EXERCISE_LIBRARY.find((e) => e.name.toLowerCase() === (exerciseObj.name || '').toLowerCase());
+      allEx.find((e) => e.id === (exerciseObj.exerciseId || exerciseObj.id)) ||
+      allEx.find((e) => e.name.toLowerCase() === (exerciseObj.name || '').toLowerCase());
     const merged = { ...(libMatch || {}), ...(exerciseObj || {}) };
     const info = Demos.getDemoData(merged);
 
@@ -1034,7 +1086,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('previewLibraryExBtn')?.addEventListener('click', () => {
     const id = document.getElementById('exercisePicker')?.value;
-    const ex = Data.EXERCISE_LIBRARY.find((e) => e.id === id);
+    const ex = Data.getAllExercises(state.customExercises).find((e) => e.id === id);
     if (ex) openExerciseDemo(ex);
   });
 
@@ -1500,10 +1552,67 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('generateProgramBtn')?.addEventListener('click', () => {
     const user = getActiveUser();
     syncProgramFormToProfile();
-    user.program = Data.generateProgram(user.profile, state.ownedEquipment);
+    user.program = Data.generateProgram(user.profile, state.ownedEquipment, state.customExercises);
     saveState();
     renderAll();
     showToast(`Generated ${user.program.daysPerWeek}-day ${Data.GOALS[user.profile.goal]?.shortLabel} plan for ${user.profile.name}!`);
+  });
+
+  // Add Custom Equipment As You Buy It
+  document.getElementById('addEquipmentForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = (document.getElementById('newEqName').value || '').trim();
+    if (!name) return;
+    const category = document.getElementById('newEqCategory').value || 'Strength';
+    const exName = (document.getElementById('newEqExName').value || '').trim();
+    const pattern = document.getElementById('newEqPattern').value || 'upper_push';
+    const cue = (document.getElementById('newEqCue').value || '').trim();
+
+    const eqId = `eq_custom_${Date.now()}`;
+    state.customEquipment = state.customEquipment || [];
+    state.customExercises = state.customExercises || [];
+
+    state.customEquipment.push({
+      id: eqId,
+      name,
+      category,
+      description: cue || `Custom ${category.toLowerCase()} gear added to your home gym.`,
+      isCustom: true
+    });
+    if (!state.ownedEquipment.includes(eqId)) state.ownedEquipment.push(eqId);
+
+    const exTitle = exName || `${name} Training`;
+    const muscleMap = {
+      upper_push: 'Chest & Shoulders',
+      upper_pull: 'Back & Rear Delts',
+      lower_push: 'Quads & Glutes',
+      lower_hinge: 'Hamstrings & Glutes',
+      arms: 'Biceps & Triceps',
+      core: 'Core & Abs',
+      cardio: 'Aerobic Cardio',
+      conditioning: 'Full Body Conditioning'
+    };
+    const exType = pattern === 'cardio' ? 'cardio' : pattern === 'conditioning' ? 'timed' : 'strength';
+    state.customExercises.push({
+      id: `ex_custom_${Date.now()}`,
+      name: exTitle,
+      muscle: muscleMap[pattern] || category,
+      pattern,
+      equipment: [eqId],
+      type: exType,
+      tier: 'primary',
+      isCustom: true,
+      cue: cue || `Controlled form using your ${name}.`
+    });
+
+    const user = getActiveUser();
+    syncProgramFormToProfile();
+    user.program = Data.generateProgram(user.profile, state.ownedEquipment, state.customExercises);
+    saveState();
+
+    e.target.reset();
+    renderAll();
+    showToast(`Added "${name}" + "${exTitle}" & refreshed your program!`);
   });
 
   // ========================================================================
@@ -1540,34 +1649,55 @@ document.addEventListener('DOMContentLoaded', () => {
     updateCloudStatusUI(cfg.enabled ? (cloudStatus === 'local' ? 'synced' : cloudStatus) : 'local');
   }
 
+  document.getElementById('cloudToggleKeyBtn')?.addEventListener('click', () => {
+    const inp = document.getElementById('cloudAnonKey');
+    const btn = document.getElementById('cloudToggleKeyBtn');
+    if (!inp || !btn) return;
+    const showing = inp.type === 'text';
+    inp.type = showing ? 'password' : 'text';
+    btn.textContent = showing ? 'Show' : 'Hide';
+  });
+
   document.getElementById('cloudTestBtn')?.addEventListener('click', async () => {
-    if (!CloudSync) return;
+    if (!CloudSync) {
+      showCloudFeedback('danger', 'cloud_sync.js is not loaded.');
+      return;
+    }
     const cfg = {
-      url: document.getElementById('cloudUrl').value,
-      anonKey: document.getElementById('cloudAnonKey').value,
-      clubCode: document.getElementById('cloudClubCode').value || 'my-home-gym'
+      url: document.getElementById('cloudUrl').value.trim(),
+      anonKey: document.getElementById('cloudAnonKey').value.trim(),
+      clubCode: document.getElementById('cloudClubCode').value.trim() || 'my-home-gym'
     };
     if (!cfg.url || !cfg.anonKey) {
-      showToast('Enter both Supabase Project URL and Anon Key first.');
+      showCloudFeedback('warn', 'Enter both Supabase Project URL and Publishable / Anon Key first.');
+      showToast('Enter both Supabase Project URL and Key first.');
       return;
     }
     updateCloudStatusUI('syncing', 'Testing connection...');
+    showCloudFeedback('neutral', 'Testing connection to Supabase...');
     const res = await CloudSync.testConnection(cfg);
     updateCloudStatusUI(res.ok ? 'synced' : 'error', res.message);
+    showCloudFeedback(res.ok ? 'good' : 'danger', res.message);
     showToast(res.message);
   });
 
   document.getElementById('cloudSyncForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!CloudSync) return;
+    if (!CloudSync) {
+      showCloudFeedback('danger', 'cloud_sync.js is not loaded.');
+      return;
+    }
     const url = document.getElementById('cloudUrl').value.trim();
     const anonKey = document.getElementById('cloudAnonKey').value.trim();
     const clubCode = document.getElementById('cloudClubCode').value.trim() || 'my-home-gym';
     if (!url || !anonKey) {
-      showToast('Please enter your Supabase Project URL and Anon Key.');
+      showCloudFeedback('warn', 'Please enter your Supabase Project URL and Publishable / Anon Key.');
+      showToast('Please enter your Supabase Project URL and Key.');
       return;
     }
-    CloudSync.saveConfig({ enabled: true, url, anonKey, clubCode });
+    const saved = CloudSync.saveConfig({ enabled: true, url, anonKey, clubCode });
+    document.getElementById('cloudUrl').value = saved.url;
+    document.getElementById('cloudClubCode').value = saved.clubCode;
     await runCloudSync(false);
   });
 
@@ -1576,23 +1706,62 @@ document.addEventListener('DOMContentLoaded', () => {
     const cfg = CloudSync.loadConfig();
     CloudSync.saveConfig({ ...cfg, enabled: false });
     updateCloudStatusUI('local');
+    showCloudFeedback('neutral', 'Cloud sync disabled — data stays local on this device.');
     showToast('Cloud sync disabled — staying local only.');
   });
 
   document.getElementById('cloudCopyCodeBtn')?.addEventListener('click', async () => {
-    if (!CloudSync) return;
-    const cfg = CloudSync.loadConfig();
-    if (!cfg.url || !cfg.anonKey) {
-      showToast('Save your Supabase URL & Key first before copying a setup code.');
+    if (!CloudSync) {
+      showCloudFeedback('danger', 'cloud_sync.js is not loaded.');
       return;
     }
-    const code = CloudSync.encodeShareCode(cfg);
-    try {
-      await navigator.clipboard.writeText(code);
-      showToast('Setup code copied! Paste it on your Android phone or Desktop.');
-    } catch {
-      prompt('Copy this Cloud Setup Code:', code);
+    const stored = CloudSync.loadConfig();
+    const url = (document.getElementById('cloudUrl')?.value || '').trim() || stored.url;
+    const anonKey = (document.getElementById('cloudAnonKey')?.value || '').trim() || stored.anonKey;
+    const clubCode = (document.getElementById('cloudClubCode')?.value || '').trim() || stored.clubCode || 'my-home-gym';
+    if (!url || !anonKey) {
+      showCloudFeedback('warn', 'Enter your Supabase URL & Key above first, then click Generate & Copy Setup Code.');
+      showToast('Enter your Supabase URL & Key first.');
+      return;
     }
+    const cleanCfg = CloudSync.saveConfig({ enabled: stored.enabled, url, anonKey, clubCode });
+    const code = CloudSync.encodeShareCode(cleanCfg);
+
+    // Always display the selectable code box so copying works on Android WebView, file://, and Desktop
+    const box = document.getElementById('cloudGeneratedCodeBox');
+    if (box) {
+      box.value = code;
+      box.style.display = 'block';
+      box.focus();
+      box.select();
+    }
+
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(code);
+        copied = true;
+      }
+    } catch {
+      // Fallback below
+    }
+    if (!copied && box) {
+      try {
+        box.select();
+        box.setSelectionRange(0, code.length);
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+    }
+
+    showCloudFeedback(
+      'good',
+      copied
+        ? 'Setup code copied to clipboard (also shown in the box below — send it to your other device and paste it into "Paste setup code").'
+        : 'Setup code generated below! Long-press / select the box below to copy it.'
+    );
+    showToast(copied ? 'Setup code copied!' : 'Setup code ready in box below — copy & paste it!');
   });
 
   document.getElementById('cloudApplyCodeBtn')?.addEventListener('click', async () => {
@@ -1600,20 +1769,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const inp = document.getElementById('cloudPasteCodeInput');
     const decoded = CloudSync.decodeShareCode(inp?.value);
     if (!decoded) {
+      showCloudFeedback('danger', 'Invalid setup code — make sure you copied the full code without extra words.');
       showToast('Invalid setup code.');
       return;
     }
-    CloudSync.saveConfig(decoded);
-    document.getElementById('cloudUrl').value = decoded.url;
-    document.getElementById('cloudAnonKey').value = decoded.anonKey;
-    document.getElementById('cloudClubCode').value = decoded.clubCode;
+    const saved = CloudSync.saveConfig(decoded);
+    document.getElementById('cloudUrl').value = saved.url;
+    document.getElementById('cloudAnonKey').value = saved.anonKey;
+    document.getElementById('cloudClubCode').value = saved.clubCode;
     inp.value = '';
 
     // If this is a brand-new phone joining an existing club, pull remote members directly
     // so we don't push a blank "You" placeholder, then ask who is using this device!
     if (isFreshEmptyDevice(state)) {
       updateCloudStatusUI('syncing', 'Joining club...');
-      const pulled = await CloudSync.pull(decoded);
+      showCloudFeedback('neutral', `Joining club "${saved.clubCode}"...`);
+      const pulled = await CloudSync.pull(saved);
       if (pulled.ok && !pulled.empty && Array.isArray(pulled.data?.users) && pulled.data.users.length > 0) {
         state = {
           ...getDefaultState(),
@@ -1624,9 +1795,14 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         saveState(true);
         updateCloudStatusUI('synced');
+        showCloudFeedback('good', `Joined club "${saved.clubCode}" (${state.users.length} members loaded)!`);
         renderAll();
         openUserSwitcher(null);
         showToast('Joined club! Select your profile (or add yourself below).');
+        return;
+      } else if (!pulled.ok) {
+        updateCloudStatusUI('error', pulled.error || 'Could not reach Supabase');
+        showCloudFeedback('danger', `Could not join club: ${pulled.error || 'Check Supabase connection.'}`);
         return;
       }
     }
@@ -2370,15 +2546,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const eqGrid = document.getElementById('equipmentGrid');
     const eqCount = document.getElementById('eqCountBadge');
+    const allEquipment = Data.getAllEquipment(state.customEquipment);
     if (eqCount) eqCount.textContent = `${state.ownedEquipment.length} active`;
     if (eqGrid) {
-      eqGrid.innerHTML = Data.EQUIPMENT_LIST.map((eq) => {
+      eqGrid.innerHTML = allEquipment.map((eq) => {
         const owned = state.ownedEquipment.includes(eq.id);
         return `
           <label class="eq-card ${owned ? 'owned' : ''}">
             <input type="checkbox" class="eq-checkbox" data-eq-id="${eq.id}" ${owned ? 'checked' : ''} />
-            <div>
-              <div class="eq-name">${escapeHtml(eq.name)}</div>
+            <div style="flex:1; min-width:0;">
+              <div class="flex-between" style="gap:6px;">
+                <div class="eq-name">${escapeHtml(eq.name)}</div>
+                ${eq.isCustom ? `<button type="button" class="btn btn-ghost btn-sm" style="min-height:24px; padding:0 6px;" data-remove-custom-eq="${eq.id}" title="Remove custom equipment">&times;</button>` : ''}
+              </div>
               <div class="eq-desc">${escapeHtml(eq.description)}</div>
             </div>
           </label>
@@ -2399,12 +2579,69 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             state.ownedEquipment = state.ownedEquipment.filter((x) => x !== id);
           }
-          user.program = Data.generateProgram(user.profile, state.ownedEquipment);
+          user.program = Data.generateProgram(user.profile, state.ownedEquipment, state.customExercises);
           saveState();
           renderAll();
           showToast('Shared gym equipment updated & plan refreshed.');
         });
       });
+
+      eqGrid.querySelectorAll('[data-remove-custom-eq]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const eqId = btn.dataset.removeCustomEq;
+          state.customEquipment = (state.customEquipment || []).filter((x) => x.id !== eqId);
+          state.customExercises = (state.customExercises || []).filter((x) => !(x.equipment || []).includes(eqId));
+          state.ownedEquipment = state.ownedEquipment.filter((x) => x !== eqId);
+          user.program = Data.generateProgram(user.profile, state.ownedEquipment, state.customExercises);
+          saveState();
+          renderAll();
+          showToast('Custom equipment removed & plan refreshed.');
+        });
+      });
+    }
+
+    // Quick-Add Preset Chips
+    const presetContainer = document.getElementById('equipmentPresetChips');
+    if (presetContainer) {
+      const existingIds = new Set(allEquipment.map((e) => e.id));
+      const remaining = (Data.EQUIPMENT_PRESETS || []).filter((p) => !existingIds.has(p.id));
+      if (remaining.length === 0) {
+        presetContainer.innerHTML = `<span class="text-xs text-muted">All quick-add presets are already in your gym! Use the custom form below to add anything else.</span>`;
+      } else {
+        presetContainer.innerHTML = remaining
+          .map((p) => `<button type="button" class="sport-chip" data-add-preset="${p.id}">+ ${escapeHtml(p.name)}</button>`)
+          .join('');
+        presetContainer.querySelectorAll('[data-add-preset]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const preset = Data.EQUIPMENT_PRESETS.find((p) => p.id === btn.dataset.addPreset);
+            if (!preset) return;
+            state.customEquipment = state.customEquipment || [];
+            state.customExercises = state.customExercises || [];
+            state.customEquipment.push({
+              id: preset.id,
+              name: preset.name,
+              category: preset.category,
+              description: preset.description,
+              isCustom: true
+            });
+            if (!state.ownedEquipment.includes(preset.id)) state.ownedEquipment.push(preset.id);
+            (preset.exercises || []).forEach((ex) => {
+              state.customExercises.push({
+                ...ex,
+                equipment: [preset.id],
+                isCustom: true
+              });
+            });
+            syncProgramFormToProfile();
+            user.program = Data.generateProgram(user.profile, state.ownedEquipment, state.customExercises);
+            saveState();
+            renderAll();
+            showToast(`Added ${preset.name} + ${preset.exercises.length} exercises & updated your program!`);
+          });
+        });
+      }
     }
 
     const prog = user.program;

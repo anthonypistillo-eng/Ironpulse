@@ -18,10 +18,18 @@ window.IronPulseData = (() => {
   const EQUIPMENT_LIST = [
     {
       id: 'power_rack',
-      name: 'Leap Sports Power Rack',
+      name: 'Leap Sports Power Rack (1 Barbell: Squat & Bench)',
       category: 'Strength',
       icon: 'rack',
-      description: 'Squat rack, pull-up bar, safety pins, barbell & plate-loaded compound lifts.',
+      description: 'Power rack, pull-up bar, safety pins, and 1 barbell used strictly for squats & bench press.',
+      defaultOwned: true
+    },
+    {
+      id: 'weight_bench',
+      name: 'Weight Bench (for Power Rack)',
+      category: 'Strength',
+      icon: 'bench',
+      description: 'Flat/adjustable weight bench for barbell bench press, dumbbell presses, rows, flyes & split squats.',
       defaultOwned: true
     },
     {
@@ -90,8 +98,98 @@ window.IronPulseData = (() => {
     }
   ];
 
+  // Popular Home Gym Expansion Presets (for "Add Equipment As You Buy It")
+  const EQUIPMENT_PRESETS = [
+    {
+      id: 'kettlebell',
+      name: 'Kettlebell(s)',
+      category: 'Strength & Conditioning',
+      description: 'Explosive hip-hinge conditioning, goblet work, and full-body swings.',
+      exercises: [
+        { id: 'kb_swing', name: 'Kettlebell Swings', muscle: 'Glutes, Hamstrings & Cardio', pattern: 'lower_hinge', type: 'strength', tier: 'conditioning', cue: 'Snap hips forward forcefully; arms act as straps—float bell to chest height.' },
+        { id: 'kb_clean_press', name: 'Kettlebell Clean & Press', muscle: 'Shoulders & Full Body', pattern: 'upper_push', type: 'strength', tier: 'secondary', cue: 'Rack bell softly on forearm, brace abs, and press straight overhead.' }
+      ]
+    },
+    {
+      id: 'rowing_machine',
+      name: 'Rowing Machine',
+      category: 'Cardio',
+      description: 'Low-impact full-body aerobic and HIIT conditioning.',
+      exercises: [
+        { id: 'rower_steady', name: 'Rowing Machine Endurance Session', muscle: 'Full Body Cardio', pattern: 'cardio', type: 'cardio', tier: 'cardio', cue: 'Order of drive: legs → lean back → pull arms; reverse smoothly on return.' },
+        { id: 'rower_intervals', name: 'Rowing Machine 500m / 1-Min Intervals', muscle: 'VO2 Max & Back', pattern: 'conditioning', type: 'timed', tier: 'conditioning', cue: 'Strong leg drive at 24–28 spm; focus on crisp splits and controlled recovery.' }
+      ]
+    },
+    {
+      id: 'spin_bike',
+      name: 'Stationary / Spin Bike',
+      category: 'Cardio',
+      description: 'Joint-friendly Zone 2 endurance rides and sprint intervals.',
+      exercises: [
+        { id: 'bike_zone2', name: 'Stationary Bike Zone 2 Ride', muscle: 'Legs & Cardio', pattern: 'cardio', type: 'cardio', tier: 'cardio', cue: 'Steady 75–90 RPM cadence with moderate resistance; stay in Zone 2 HR.' },
+        { id: 'bike_hiit', name: 'Spin Bike HIIT Sprints', muscle: 'Quads & Conditioning', pattern: 'cardio', type: 'cardio', tier: 'conditioning', cue: '30s high-resistance push followed by 60s easy spin recovery.' }
+      ]
+    },
+    {
+      id: 'dip_bars',
+      name: 'Dip Station / Rack Dip Attachment',
+      category: 'Strength',
+      description: 'Bodyweight and weighted dips plus hanging core raises.',
+      exercises: [
+        { id: 'parallel_dips', name: 'Chest / Tricep Parallel Bar Dips', muscle: 'Chest, Triceps & Delts', pattern: 'upper_push', type: 'strength', tier: 'secondary', cue: 'Slight forward lean for chest, upright for triceps; lower to 90° elbows.' },
+        { id: 'dip_knee_raises', name: 'Captains Chair / Dip Bar Knee Raises', muscle: 'Lower Abs', pattern: 'core', type: 'strength', tier: 'core', cue: 'Curl pelvis up slightly at the top; avoid swinging legs.' }
+      ]
+    },
+    {
+      id: 'ez_curl_bar',
+      name: 'EZ-Curl Bar',
+      category: 'Strength',
+      description: 'Wrist-friendly arm isolation for curls and skull crushers.',
+      exercises: [
+        { id: 'ez_bicep_curl', name: 'EZ-Bar Bicep Curl', muscle: 'Biceps', pattern: 'arms', type: 'strength', tier: 'accessory', cue: 'Grip angled handles, keep elbows pinned at sides, squeeze at top.' },
+        { id: 'ez_skull_crusher', name: 'EZ-Bar Bench Skull Crushers', muscle: 'Triceps', pattern: 'arms', type: 'strength', tier: 'accessory', cue: 'Lower bar behind forehead with steady upper arms; extend smoothly.' }
+      ]
+    },
+    {
+      id: 'slam_ball',
+      name: 'Medicine / Slam Ball',
+      category: 'Conditioning',
+      description: 'Explosive full-body slams and rotational core power.',
+      exercises: [
+        { id: 'med_ball_slams', name: 'Overhead Medicine Ball Slams', muscle: 'Full Body & Core', pattern: 'conditioning', type: 'timed', tier: 'conditioning', cue: 'Reach tall overhead, brace abs, and slam ball explosively into the mat.' }
+      ]
+    },
+    {
+      id: 'jump_rope',
+      name: 'Jump Rope',
+      category: 'Cardio',
+      description: 'Fast footwork, calf endurance, and high-burn conditioning.',
+      exercises: [
+        { id: 'jump_rope_rounds', name: 'Jump Rope Conditioning Rounds', muscle: 'Calves & Cardio', pattern: 'conditioning', type: 'timed', tier: 'conditioning', cue: 'Stay light on balls of feet with small hops and quick wrist turns.' }
+      ]
+    },
+    {
+      id: 'ab_wheel',
+      name: 'Ab Roller Wheel',
+      category: 'Core & Glutes',
+      description: 'High-tension anti-extension core strength on floor mats.',
+      exercises: [
+        { id: 'ab_wheel_rollout', name: 'Kneeling Ab Wheel Rollouts', muscle: 'Deep Core & Lats', pattern: 'core', type: 'strength', tier: 'core', cue: 'Tuck pelvis slightly, roll out without sagging lower back, pull back with abs.' }
+      ]
+    },
+    {
+      id: 'weighted_vest',
+      name: 'Weighted Vest',
+      category: 'Conditioning',
+      description: 'Adds load to treadmill incline walks, push-ups, pull-ups, and lunges.',
+      exercises: [
+        { id: 'vest_incline_walk', name: 'Weighted Vest Power Walk / Lunges', muscle: 'Legs & Endurance', pattern: 'conditioning', type: 'timed', tier: 'conditioning', cue: 'Keep posture upright and core braced while carrying added vest load.' }
+      ]
+    }
+  ];
+
   const EXERCISE_LIBRARY = [
-    // --- Leap Sports Power Rack + Plates ---
+    // --- Leap Sports Power Rack + 1 Barbell (Strictly Squats & Bench Press ONLY!) ---
     {
       id: 'barbell_back_squat',
       name: 'Barbell Back Squat',
@@ -103,44 +201,14 @@ window.IronPulseData = (() => {
       cue: 'Set safety bars just below bottom depth; brace core and drive through mid-foot.'
     },
     {
-      id: 'barbell_rdl',
-      name: 'Barbell Romanian Deadlift',
-      muscle: 'Hamstrings & Glutes',
-      pattern: 'lower_hinge',
-      equipment: ['power_rack', 'plates'],
-      type: 'strength',
-      tier: 'primary',
-      cue: 'Soft knees, hinge hips back keeping bar close to shins, squeeze glutes at top.'
-    },
-    {
-      id: 'barbell_bench_or_floor_press',
-      name: 'Barbell Rack / Floor Press',
+      id: 'barbell_bench_press',
+      name: 'Barbell Bench Press (in Power Rack)',
       muscle: 'Chest & Triceps',
       pattern: 'upper_push',
-      equipment: ['power_rack', 'plates'],
+      equipment: ['power_rack', 'plates', 'weight_bench'],
       type: 'strength',
       tier: 'primary',
-      cue: 'Use a bench in the rack or floor mat with low J-hooks; keep shoulder blades tucked.'
-    },
-    {
-      id: 'barbell_ohp',
-      name: 'Standing Barbell Overhead Press',
-      muscle: 'Shoulders',
-      pattern: 'upper_push',
-      equipment: ['power_rack', 'plates'],
-      type: 'strength',
-      tier: 'primary',
-      cue: 'Squeeze glutes and ribs down; press bar straight up past nose and lock out overhead.'
-    },
-    {
-      id: 'barbell_bent_row',
-      name: 'Barbell Bent-Over Row',
-      muscle: 'Back',
-      pattern: 'upper_pull',
-      equipment: ['power_rack', 'plates'],
-      type: 'strength',
-      tier: 'primary',
-      cue: 'Hinge to ~45 degrees, pull bar toward lower ribs, pause briefly at peak contraction.'
+      cue: 'Set rack safety pins at chest level; tuck shoulder blades into bench, lower to mid-chest, press strong.'
     },
     {
       id: 'rack_pull_ups',
@@ -152,15 +220,67 @@ window.IronPulseData = (() => {
       tier: 'primary',
       cue: 'Loop a resistance band over the bar for assistance if needed; drive elbows to ribs.'
     },
+
+    // --- Weight Bench + Bowflex Adjustable Dumbbells ---
     {
-      id: 'rack_pulls',
-      name: 'Rack Pulls (Mid-Shin / Knee)',
-      muscle: 'Posterior Chain',
-      pattern: 'lower_hinge',
-      equipment: ['power_rack', 'plates'],
+      id: 'db_bench_press',
+      name: 'Bowflex Dumbbell Bench Press (Flat / Incline)',
+      muscle: 'Chest & Triceps',
+      pattern: 'upper_push',
+      equipment: ['bowflex_db', 'weight_bench'],
       type: 'strength',
       tier: 'primary',
-      cue: 'Set rack pins just below knees; flat back and explosive hip lockout.'
+      cue: 'Plant feet firmly, 45° elbow angle, lower dumbbells to chest level and press smoothly.'
+    },
+    {
+      id: 'db_chest_fly',
+      name: 'Dumbbell Bench Chest Flyes',
+      muscle: 'Chest',
+      pattern: 'upper_push',
+      equipment: ['bowflex_db', 'weight_bench'],
+      type: 'strength',
+      tier: 'accessory',
+      cue: 'Soft bend in elbows; open arms wide for a controlled chest stretch, squeeze together at top.'
+    },
+    {
+      id: 'db_seated_ohp',
+      name: 'Seated Bowflex Dumbbell Overhead Press',
+      muscle: 'Shoulders',
+      pattern: 'upper_push',
+      equipment: ['bowflex_db', 'weight_bench'],
+      type: 'strength',
+      tier: 'primary',
+      cue: 'Sit tall with back supported on upright bench; press dumbbells smoothly overhead without shrugging.'
+    },
+    {
+      id: 'db_bench_row',
+      name: 'Single-Arm Bench-Supported Dumbbell Row',
+      muscle: 'Back & Lats',
+      pattern: 'upper_pull',
+      equipment: ['bowflex_db', 'weight_bench'],
+      type: 'strength',
+      tier: 'primary',
+      cue: 'Place one knee and hand flat on the weight bench; drive elbow back toward your hip pocket.'
+    },
+    {
+      id: 'db_bulgarian_bench',
+      name: 'Bulgarian Split Squat (Rear Foot on Bench)',
+      muscle: 'Quads & Glutes',
+      pattern: 'lower_push',
+      equipment: ['bowflex_db', 'weight_bench'],
+      type: 'strength',
+      tier: 'secondary',
+      cue: 'Rest back laces on weight bench, drop hips straight down, drive up through front mid-foot.'
+    },
+    {
+      id: 'bench_dips_or_ext',
+      name: 'Dumbbell Overhead Tricep Extension (Seated on Bench)',
+      muscle: 'Triceps',
+      pattern: 'arms',
+      equipment: ['bowflex_db', 'weight_bench'],
+      type: 'strength',
+      tier: 'accessory',
+      cue: 'Hold one Bowflex dumbbell overhead with both hands; lower behind head and lock out cleanly.'
     },
 
     // --- Lat Pulldown / Cable Machine ---
@@ -924,12 +1044,34 @@ window.IronPulseData = (() => {
     return { sets, reps, rest };
   }
 
-  function generateProgram(profile, ownedEquipmentIds) {
+  function getAllEquipment(customEquipment = []) {
+    const map = new Map();
+    EQUIPMENT_LIST.forEach((e) => map.set(e.id, e));
+    (customEquipment || []).forEach((e) => {
+      if (e && e.id) map.set(e.id, { ...e, isCustom: true });
+    });
+    return Array.from(map.values());
+  }
+
+  function getAllExercises(customExercises = []) {
+    const map = new Map();
+    EXERCISE_LIBRARY.forEach((e) => map.set(e.id, e));
+    (customExercises || []).forEach((e) => {
+      if (e && e.id) map.set(e.id, { ...e, isCustom: true });
+    });
+    return Array.from(map.values());
+  }
+
+  function generateProgram(profile, ownedEquipmentIds, customExercises = []) {
     const owned = ownedEquipmentIds && ownedEquipmentIds.length > 0
       ? ownedEquipmentIds
       : EQUIPMENT_LIST.map((e) => e.id);
 
-    const available = EXERCISE_LIBRARY.filter((ex) => hasEquipment(ex, owned));
+    const fullLibrary = getAllExercises(customExercises);
+    // Prioritize custom/newly bought equipment exercises slightly so newly purchased gear actually shows up in the plan!
+    const available = fullLibrary
+      .filter((ex) => hasEquipment(ex, owned))
+      .sort((a, b) => (b.isCustom ? 1 : 0) - (a.isCustom ? 1 : 0));
     const goalId = profile.goal || 'weight_loss';
     const daysPerWeek = Math.min(6, Math.max(3, Number(profile.daysPerWeek) || 4));
     const experience = profile.experience || 'intermediate';
@@ -1337,7 +1479,10 @@ window.IronPulseData = (() => {
   return {
     AVATAR_COLORS,
     EQUIPMENT_LIST,
+    EQUIPMENT_PRESETS,
     EXERCISE_LIBRARY,
+    getAllEquipment,
+    getAllExercises,
     GOALS,
     ACTIVITY_TYPES,
     getActivityMeta,
